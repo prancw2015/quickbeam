@@ -194,6 +194,23 @@ public final class UiHelper {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Resolves whether dark mode should be active:
+     *   0 = follow system, 1 = always light, 2 = always dark,
+     *   3 = scheduled by local time (light 06:00-17:59, dark 18:00-05:59).
+     */
+    public static boolean isDarkForMode(Context ctx, int themeMode) {
+        if (themeMode == 1) return false;
+        if (themeMode == 2) return true;
+        if (themeMode == 3) {
+            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            return hour < 6 || hour >= 18;
+        }
+        return (ctx.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     public interface QueryListener {
         void onQueryChanged(String query);
     }
@@ -330,5 +347,45 @@ public final class UiHelper {
         }
         dialog.show();
         return dialog;
+    }
+
+    /**
+     * Sleek rounded option row with colored icon badge, bold title, and muted subtitle
+     * for custom action dialogs (replacing raw system AlertDialog.setItems lists).
+     */
+    public static LinearLayout makeDialogOptionRow(Context ctx, int iconRes, int tint, int softBg,
+                                                   int rowBg, int borderColor,
+                                                   int textPrimary, int textMuted,
+                                                   String title, String subtitle,
+                                                   View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(ctx, 12), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11));
+        row.setBackground(rippleRoundRectBorder(rowBg, borderColor, dp(ctx, 1),
+                withAlpha(tint, 38), dp(ctx, 16)));
+
+        android.widget.FrameLayout iw = new android.widget.FrameLayout(ctx);
+        iw.setBackground(roundRect(softBg, dp(ctx, 12)));
+        iw.addView(makeIcon(ctx, iconRes, tint, 20),
+                new android.widget.FrameLayout.LayoutParams(dp(ctx, 20), dp(ctx, 20), Gravity.CENTER));
+        row.addView(iw, new LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)));
+
+        LinearLayout txt = new LinearLayout(ctx);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        txt.setPadding(dp(ctx, 12), 0, dp(ctx, 4), 0);
+        TextView t = makeText(ctx, title, textPrimary, 13.5f, WEIGHT_SEMIBOLD);
+        txt.addView(t);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView s = makeText(ctx, subtitle, textMuted, 11.5f, WEIGHT_REGULAR);
+            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sLp.topMargin = dp(ctx, 2);
+            txt.addView(s, sLp);
+        }
+        row.addView(txt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.setOnClickListener(onClick);
+        return row;
     }
 }

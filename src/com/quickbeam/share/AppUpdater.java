@@ -96,7 +96,7 @@ public final class AppUpdater {
         try {
             return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "1.6.1";
+            return "1.6.2";
         }
     }
 
@@ -107,7 +107,7 @@ public final class AppUpdater {
             }
             return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode;
         } catch (Exception e) {
-            return 8;
+            return 9;
         }
     }
 

@@ -143,11 +143,7 @@ public class MediaPickerActivity extends Activity {
 
     private void loadThemeColors() {
         int themeMode = getSharedPreferences("quickbeam_prefs", MODE_PRIVATE).getInt("theme_mode", 0);
-        if (themeMode == 1) isDarkTheme = false;
-        else if (themeMode == 2) isDarkTheme = true;
-        else isDarkTheme = (getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        isDarkTheme = UiHelper.isDarkForMode(this, themeMode);
 
         if (isDarkTheme) {
             cBgScreen = Color.parseColor("#070D14");

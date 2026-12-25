@@ -5,11 +5,13 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
@@ -20,6 +22,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -70,8 +73,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * أبو هيبة سندر (Abu Haiba Sender v1.6.0) — Modern Teal UI & IBM Plex Sans Arabic:
- *   1. إرسال (Send): Teal Hero card, quick-action chips, live RadarPulseView, floating queue bar
+ * Abu Haiba Sender (v1.6.2) — Modern Teal UI & IBM Plex Sans Arabic:
+ *   1. إرسال (Send): Teal Hero card, balanced 2x2 quick actions (incl. full folder & file browser), RadarPulseView, floating queue bar
  *   2. التطبيقات (Apps): ViewHolder smooth scrolling, embedded search bar, Split .apks bundling
  *   3. استقبال (Receive): Elevated QR card, custom password controls, Web Share server
  *   4. المزيد (More): In-app updater with background notifications, theme switcher & history
@@ -82,6 +85,8 @@ public class MainActivity extends Activity {
     private static final int REQ_LEGACY_WRITE = 302;
     private static final int REQ_SCAN_QR = 303;
     private static final int REQ_NOTIF_PERM = 304;
+    private static final int REQ_PICK_FOLDER = 305;
+    private static final int REQ_SYS_PICKER = 306;
 
     private static final int TAB_SEND = 0;
     private static final int TAB_APPS = 1;
@@ -300,6 +305,7 @@ public class MainActivity extends Activity {
                 }, 250);
             }
         }
+        loadColors();
         refreshUI();
     }
 
@@ -358,10 +364,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isDarkTheme() {
-        if (themeMode == 1) return false;
-        if (themeMode == 2) return true;
-        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
+        return UiHelper.isDarkForMode(this, themeMode);
     }
 
     private void loadColors() {
@@ -955,38 +958,46 @@ public class MainActivity extends Activity {
         logoIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         logoBadge.addView(logoIv, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(dp(42), dp(42));
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         lbLp.setMarginEnd(dp(10));
         topRow.addView(logoBadge, lbLp);
 
         LinearLayout tCol = new LinearLayout(this);
         tCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout nameRow = new LinearLayout(this);
-        nameRow.setOrientation(LinearLayout.HORIZONTAL);
-        nameRow.setGravity(Gravity.CENTER_VERTICAL);
-        nameRow.addView(UiHelper.makeText(this, getString(R.string.app_name), cTextPrimary, 19.5f, UiHelper.WEIGHT_BOLD));
-        TextView ver = UiHelper.makePill(this, "v" + AppUpdater.getCurrentVersionName(this), cPrimarySoft, cPrimary, 10.5f);
-        ver.setPadding(dp(7), dp(2), dp(7), dp(2));
-        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vLp.setMarginStart(dp(7));
-        nameRow.addView(ver, vLp);
-        tCol.addView(nameRow);
+
+        TextView appTitle = UiHelper.makeText(this, "\u200E" + getString(R.string.app_name), cTextPrimary, 16.5f, UiHelper.WEIGHT_BOLD);
+        appTitle.setSingleLine(true);
+        appTitle.setEllipsize(TextUtils.TruncateAt.END);
+        appTitle.setGravity(Gravity.START);
+        tCol.addView(appTitle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         String ip = NetworkUtils.getLocalIp();
         LinearLayout netRow = new LinearLayout(this);
         netRow.setOrientation(LinearLayout.HORIZONTAL);
         netRow.setGravity(Gravity.CENTER_VERTICAL);
         netRow.setPadding(0, dp(3), 0, 0);
+
         View dot = new View(this);
         dot.setBackground(UiHelper.roundRect(ip != null ? cPrimary : cWarning, dp(99)));
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
         dotLp.setMarginEnd(dp(5));
         netRow.addView(dot, dotLp);
+
         TextView netLine = UiHelper.makeText(this,
-                ip != null ? ("متصل محليًا • " + ip) : "شغّل Wi-Fi أو Hotspot",
-                ip != null ? cTextSecondary : cWarning, 11.5f, UiHelper.WEIGHT_MEDIUM);
+                ip != null ? ("\u200E" + ip) : "شغّل Wi-Fi",
+                ip != null ? cTextSecondary : cWarning, 11f, UiHelper.WEIGHT_MEDIUM);
+        netLine.setSingleLine(true);
         netRow.addView(netLine);
+
+        TextView ver = UiHelper.makePill(this, "\u200Ev" + AppUpdater.getCurrentVersionName(this),
+                cPrimarySoft, cPrimary, 9.5f);
+        ver.setPadding(dp(6), dp(2), dp(6), dp(2));
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vLp.setMarginStart(dp(6));
+        netRow.addView(ver, vLp);
+
         netRow.setOnClickListener(v -> {
             if (ip == null) {
                 try { startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)); } catch (Exception ignored) {}
@@ -994,7 +1005,8 @@ public class MainActivity extends Activity {
                 copyText("IP", ip);
             }
         });
-        tCol.addView(netRow);
+        tCol.addView(netRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         topRow.addView(tCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Update icon button with subtle notification dot when an update is available/downloaded
@@ -1003,11 +1015,11 @@ public class MainActivity extends Activity {
         int uTint = isDownloaded ? cPrimary : (hasUpd ? cWarning : cPrimary);
         int uBg = isDownloaded ? cPrimarySoft : (hasUpd ? cWarningSoft : cBgSurface);
         FrameLayout updWrap = new FrameLayout(this);
-        ImageView updIcon = UiHelper.makeIconButton(this, R.drawable.ic_update, uTint, uBg, 38, v -> onUpdateActionClicked());
+        ImageView updIcon = UiHelper.makeIconButton(this, R.drawable.ic_update, uTint, uBg, 36, v -> onUpdateActionClicked());
         if (!hasUpd) {
             updIcon.setBackground(UiHelper.rippleRoundRectBorder(cBgSurface, cBorder, dp(1), UiHelper.withAlpha(cPrimary, 38), dp(12)));
         }
-        updWrap.addView(updIcon, new FrameLayout.LayoutParams(dp(38), dp(38)));
+        updWrap.addView(updIcon, new FrameLayout.LayoutParams(dp(36), dp(36)));
         if (hasUpd) {
             View badgeDot = new View(this);
             badgeDot.setBackground(UiHelper.roundRectBorder(isDownloaded ? cPrimary : cWarning, cBgScreen, dp(1.5f), dp(99)));
@@ -1015,15 +1027,16 @@ public class MainActivity extends Activity {
             bdLp.setMargins(dp(2), dp(2), dp(2), dp(2));
             updWrap.addView(badgeDot, bdLp);
         }
-        LinearLayout.LayoutParams uwLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        LinearLayout.LayoutParams uwLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        uwLp.setMarginStart(dp(6));
         uwLp.setMarginEnd(dp(6));
         topRow.addView(updWrap, uwLp);
 
         // Device name pill
-        TextView devChip = UiHelper.makePill(this, deviceName, cBgSurface, cTextSecondary, 11.5f);
+        TextView devChip = UiHelper.makePill(this, "\u200E" + deviceName, cBgSurface, cTextSecondary, 10.5f);
         devChip.setBackground(UiHelper.rippleRoundRectBorder(cBgSurface, cBorder, dp(1), UiHelper.withAlpha(cPrimary, 35), dp(99)));
-        devChip.setPadding(dp(11), dp(7), dp(11), dp(7));
-        devChip.setMaxWidth(dp(108));
+        devChip.setPadding(dp(9), dp(7), dp(9), dp(7));
+        devChip.setMaxWidth(dp(96));
         devChip.setSingleLine(true);
         devChip.setEllipsize(TextUtils.TruncateAt.END);
         devChip.setOnClickListener(v -> promptRenameDevice());
@@ -1251,23 +1264,30 @@ public class MainActivity extends Activity {
         boolean active = currentTab == tabIdx;
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
-        item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(2), dp(2), dp(2), dp(2));
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding(dp(2), dp(4), dp(2), dp(4));
 
-        // Material 3 Active Pill behind icon
+        // Material 3 Active Pill centered over label
         FrameLayout pill = new FrameLayout(this);
         pill.setBackground(UiHelper.rippleRoundRect(
                 active ? cPrimarySoft : Color.TRANSPARENT, UiHelper.withAlpha(cPrimary, 35), dp(99)));
         ImageView iv = UiHelper.makeIcon(this, iconRes, active ? cPrimary : cTextMuted, 20);
         FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
         pill.addView(iv, ivLp);
-        item.addView(pill, new LinearLayout.LayoutParams(dp(54), dp(30)));
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(dp(56), dp(30));
+        pillLp.gravity = Gravity.CENTER_HORIZONTAL;
+        item.addView(pill, pillLp);
 
         TextView tv = UiHelper.makeText(this, label, active ? cPrimary : cTextMuted, 11.5f,
                 active ? UiHelper.WEIGHT_BOLD : UiHelper.WEIGHT_MEDIUM);
-        tv.setPadding(0, dp(3), 0, 0);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         tv.setSingleLine(true);
-        item.addView(tv);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tvLp.topMargin = dp(4);
+        item.addView(tv, tvLp);
 
         item.setOnClickListener(v -> {
             if (currentTab == tabIdx) return;
@@ -1312,14 +1332,14 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
 
-    // ==================== TAB 1: SEND (HERO + QUICK CHIPS + RADAR) ====================
+    // ==================== TAB 1: SEND (HERO + 2x2 QUICK ACTIONS + RADAR) ====================
 
     private void renderSendTab(LinearLayout body) {
         // 1. Prominent Teal Gradient Hero Card
         LinearLayout hero = new LinearLayout(this);
         hero.setOrientation(LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(18), dp(20), dp(18), dp(20));
+        hero.setPadding(dp(16), dp(18), dp(16), dp(18));
         hero.setBackground(UiHelper.rippleGradientRoundRect(
                 isDarkTheme() ? Color.parseColor("#0F766E") : Color.parseColor("#0D9488"),
                 isDarkTheme() ? Color.parseColor("#0B4F4A") : Color.parseColor("#0F766E"),
@@ -1328,47 +1348,62 @@ public class MainActivity extends Activity {
         UiHelper.applySoftElevation(hero, this, 4f, isDarkTheme());
 
         FrameLayout heroIconWrap = new FrameLayout(this);
-        heroIconWrap.setBackground(UiHelper.roundRect(UiHelper.withAlpha(Color.WHITE, 46), dp(16)));
-        ImageView hIv = UiHelper.makeIcon(this, R.drawable.ic_send, Color.WHITE, 26);
-        heroIconWrap.addView(hIv, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
-        hero.addView(heroIconWrap, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        heroIconWrap.setBackground(UiHelper.roundRect(UiHelper.withAlpha(Color.WHITE, 46), dp(15)));
+        ImageView hIv = UiHelper.makeIcon(this, R.drawable.ic_send, Color.WHITE, 25);
+        heroIconWrap.addView(hIv, new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+        hero.addView(heroIconWrap, new LinearLayout.LayoutParams(dp(50), dp(50)));
 
         LinearLayout heroText = new LinearLayout(this);
         heroText.setOrientation(LinearLayout.VERTICAL);
-        heroText.setPadding(dp(14), 0, dp(8), 0);
-        heroText.addView(UiHelper.makeText(this, "إرسال الملفات", Color.WHITE, 18f, UiHelper.WEIGHT_BOLD));
-        TextView hSub = UiHelper.makeText(this, "صور، فيديو، صوت، مستندات أو مجلد كامل",
-                UiHelper.withAlpha(Color.WHITE, 220), 12.5f, UiHelper.WEIGHT_REGULAR);
+        heroText.setPadding(dp(13), 0, dp(8), 0);
+        heroText.addView(UiHelper.makeText(this, "إرسال الملفات", Color.WHITE, 17.5f, UiHelper.WEIGHT_BOLD));
+        TextView hSub = UiHelper.makeText(this, "صور، فيديو، صوت، مستندات وAPK",
+                UiHelper.withAlpha(Color.WHITE, 222), 12f, UiHelper.WEIGHT_REGULAR);
         hSub.setPadding(0, dp(3), 0, 0);
         heroText.addView(hSub);
         hero.addView(heroText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView heroPill = UiHelper.makePill(this, "اختر", UiHelper.withAlpha(Color.WHITE, 52), Color.WHITE, 12f);
+        TextView heroPill = UiHelper.makePill(this, "اختر", UiHelper.withAlpha(Color.WHITE, 54), Color.WHITE, 12f);
         hero.addView(heroPill);
         hero.setOnClickListener(v -> openTabbedPicker(MediaPickerActivity.TAB_ALL));
-        body.addView(hero, marginBottomLp(12));
+        body.addView(hero, marginBottomLp(11));
 
-        // 2. Clean Horizontal Quick Action Chips
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        chipRow.setPadding(0, dp(1), 0, dp(2));
+        // 2. Balanced 2x2 Quick Action Grid (zero horizontal cutoff, direct folder & file browser!)
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.addView(makeQuickTile(R.drawable.ic_photo, "صور وفيديو", "شبكة معاينة سريعة", cPrimary, cPrimarySoft,
+                v -> openTabbedPicker(MediaPickerActivity.TAB_IMAGES)), weightLp(0, 5));
+        row1.addView(makeQuickTile(R.drawable.ic_folder, "مجلد كامل", "إرسال كل ما بداخله", cBlue, cBlueSoft,
+                v -> launchFolderPickerDirect()), weightLp(5, 0));
+        body.addView(row1, marginBottomLp(10));
 
-        chipRow.addView(makeQuickChip(R.drawable.ic_photo, "صور وفيديو", cPrimary, cPrimarySoft,
-                v -> openTabbedPicker(MediaPickerActivity.TAB_IMAGES)));
-        chipRow.addView(makeQuickChip(R.drawable.ic_apps, "تطبيقات مثبتة", cPurple, cPurpleSoft, v -> {
-            currentTab = TAB_APPS;
-            if (!appsLoaded && !loadingApps) loadInstalledAppsAsync(false);
-            refreshUIWithFade();
-        }));
-        chipRow.addView(makeQuickChip(R.drawable.ic_text, "نص / رابط", cBlue, cBlueSoft,
-                v -> promptTextBeam()));
-        chipRow.addView(makeQuickChip(R.drawable.ic_download, "مشاركة التطبيق", cWarning, cWarningSoft,
-                v -> openShareSelfApkDialog()));
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.addView(makeQuickTile(R.drawable.ic_doc, "متصفح الملفات", "اختيار من الذاكرة", cPurple, cPurpleSoft,
+                v -> launchSystemFilePickerDirect()), weightLp(0, 5));
+        row2.addView(makeQuickTile(R.drawable.ic_download, "مشاركة التطبيق", "QR أو بلوتوث أو APK", cWarning, cWarningSoft,
+                v -> openShareSelfApkDialog()), weightLp(5, 0));
+        body.addView(row2, marginBottomLp(10));
 
-        hsv.addView(chipRow);
-        body.addView(hsv, marginBottomLp(14));
+        // Slim Text / Link Beam row
+        LinearLayout textBar = makeCard();
+        textBar.setPadding(dp(13), dp(10), dp(13), dp(10));
+        LinearLayout tbRow = new LinearLayout(this);
+        tbRow.setOrientation(LinearLayout.HORIZONTAL);
+        tbRow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout tIcon = new FrameLayout(this);
+        tIcon.setBackground(UiHelper.roundRect(cBlueSoft, dp(9)));
+        tIcon.addView(UiHelper.makeIcon(this, R.drawable.ic_text, cBlue, 16),
+                new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+        tbRow.addView(tIcon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView tbTxt = UiHelper.makeText(this, "إرسال نص أو رابط سريع (QR / ملف)", cTextPrimary, 12.5f, UiHelper.WEIGHT_SEMIBOLD);
+        LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tbLp.setMarginStart(dp(10));
+        tbRow.addView(tbTxt, tbLp);
+        tbRow.addView(UiHelper.makePill(this, "فتح", cBlueSoft, cBlue, 11f));
+        textBar.addView(tbRow);
+        textBar.setOnClickListener(v -> promptTextBeam());
+        body.addView(textBar, marginBottomLp(12));
 
         // 3. Nearby Devices & Live Radar Discovery Card
         LinearLayout peersCard = makeCard();
@@ -1380,7 +1415,7 @@ public class MainActivity extends Activity {
         pHdr.addView(UiHelper.makeText(this, "الأجهزة القريبة", cTextPrimary, 15.5f, UiHelper.WEIGHT_BOLD),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView ipBtn = UiHelper.makePill(this, "IP يدوي", cBgSurfaceAlt, cBlue, 11.5f);
+        TextView ipBtn = UiHelper.makePill(this, "عنوان يدوي", cBgSurfaceAlt, cBlue, 11.5f);
         ipBtn.setOnClickListener(v -> promptManualIpPair());
         pHdr.addView(ipBtn);
         peersCard.addView(pHdr);
@@ -1389,23 +1424,35 @@ public class MainActivity extends Activity {
             LinearLayout radarBox = new LinearLayout(this);
             radarBox.setOrientation(LinearLayout.VERTICAL);
             radarBox.setGravity(Gravity.CENTER_HORIZONTAL);
-            radarBox.setPadding(0, dp(10), 0, dp(6));
+            radarBox.setPadding(0, dp(8), 0, dp(4));
 
             RadarPulseView radar = new RadarPulseView(this);
             radar.setAccentColor(cPrimary);
-            radarBox.addView(radar, new LinearLayout.LayoutParams(dp(138), dp(138)));
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(dp(128), dp(128));
+            rLp.gravity = Gravity.CENTER_HORIZONTAL;
+            radarBox.addView(radar, rLp);
 
             TextView waitTitle = UiHelper.makeText(this, "جارٍ البحث عن أجهزة قريبة...",
                     cTextPrimary, 13.5f, UiHelper.WEIGHT_SEMIBOLD);
-            waitTitle.setPadding(0, dp(4), 0, 0);
-            radarBox.addView(waitTitle);
+            waitTitle.setGravity(Gravity.CENTER);
+            waitTitle.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            LinearLayout.LayoutParams wtLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wtLp.topMargin = dp(4);
+            radarBox.addView(waitTitle, wtLp);
 
             TextView waitSub = UiHelper.makeText(this, "افتح التطبيق على الهاتف الآخر على نفس الشبكة أو Hotspot",
                     cTextMuted, 11.5f, UiHelper.WEIGHT_REGULAR);
             waitSub.setGravity(Gravity.CENTER);
-            waitSub.setPadding(dp(8), dp(3), dp(8), dp(2));
-            radarBox.addView(waitSub);
-            peersCard.addView(radarBox);
+            waitSub.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            LinearLayout.LayoutParams wsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            wsLp.topMargin = dp(4);
+            wsLp.leftMargin = dp(6);
+            wsLp.rightMargin = dp(6);
+            radarBox.addView(waitSub, wsLp);
+            peersCard.addView(radarBox, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else {
             for (final PeerDevice peer : nearbyPeers) {
                 boolean isThisPaired = isPaired() && peer.ip.equals(pairedPeerIp);
@@ -1472,32 +1519,39 @@ public class MainActivity extends Activity {
         body.addView(peersCard);
     }
 
-    private View makeQuickChip(int iconRes, String label, int tint, int softBg, View.OnClickListener l) {
-        LinearLayout chip = new LinearLayout(this);
-        chip.setOrientation(LinearLayout.HORIZONTAL);
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(dp(11), dp(9), dp(14), dp(9));
-        chip.setBackground(UiHelper.rippleRoundRectBorder(cBgSurface, cBorder, dp(1),
-                UiHelper.withAlpha(tint, 40), dp(16)));
+    private View makeQuickTile(int iconRes, String title, String sub, int tint, int softBg, View.OnClickListener l) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(11), dp(12), dp(10), dp(12));
+        tile.setBackground(UiHelper.rippleRoundRectBorder(cBgSurface, cBorder, dp(1),
+                UiHelper.withAlpha(tint, 38), dp(16)));
+        UiHelper.applySoftElevation(tile, this, 1f, isDarkTheme());
 
         FrameLayout iw = new FrameLayout(this);
-        iw.setBackground(UiHelper.roundRect(softBg, dp(9)));
-        iw.addView(UiHelper.makeIcon(this, iconRes, tint, 16),
-                new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
-        chip.addView(iw, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        iw.setBackground(UiHelper.roundRect(softBg, dp(11)));
+        iw.addView(UiHelper.makeIcon(this, iconRes, tint, 19),
+                new FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER));
+        tile.addView(iw, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-        TextView tv = UiHelper.makeText(this, label, cTextPrimary, 12.5f, UiHelper.WEIGHT_SEMIBOLD);
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tLp.setMarginStart(dp(8));
-        chip.addView(tv, tLp);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(9), 0, 0, 0);
+        TextView t = UiHelper.makeText(this, title, cTextPrimary, 12.5f, UiHelper.WEIGHT_BOLD);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(t);
+        TextView s = UiHelper.makeText(this, sub, cTextMuted, 10.5f, UiHelper.WEIGHT_REGULAR);
+        s.setSingleLine(true);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp.topMargin = dp(2);
+        col.addView(s, sLp);
+        tile.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginEnd(dp(8));
-        chip.setLayoutParams(lp);
-        chip.setOnClickListener(l);
-        return chip;
+        tile.setOnClickListener(l);
+        return tile;
     }
 
     // ==================== TAB 2: INSTALLED APPS (SHAREIT-STYLE) ====================
@@ -1742,13 +1796,34 @@ public class MainActivity extends Activity {
             return;
         }
         // Offer Split APK bundling (.apks) when any selected app uses Play Store splits!
-        new AlertDialog.Builder(this)
-                .setTitle("تطبيقات مقسّمة (Split APK)")
-                .setMessage("بعض التطبيقات المختارة مقسّمة إلى أكثر من ملف. هل تريد تجميعها كحزمة (.apks) كاملة حتى تعمل عند التثبيت على هاتف آخر، أم إرسال base.apk فقط؟")
-                .setPositiveButton("تجميع كامل (.apks)", (d, w) -> addAppsWithBundling(chosen, true))
-                .setNeutralButton("base.apk فقط", (d, w) -> addAppsWithBundling(chosen, false))
-                .setNegativeButton("إلغاء", null)
-                .show();
+        LinearLayout splitChoices = new LinearLayout(this);
+        splitChoices.setOrientation(LinearLayout.VERTICAL);
+        final AlertDialog[] splitDlg = new AlertDialog[1];
+        LinearLayout optBundle = UiHelper.makeDialogOptionRow(this, R.drawable.ic_apps,
+                cPrimary, cPrimarySoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "تجميع حزمة كاملة (.apks)", "موصى به ليعمل التطبيق على الهاتف الآخر",
+                v -> {
+                    if (splitDlg[0] != null) splitDlg[0].dismiss();
+                    addAppsWithBundling(chosen, true);
+                });
+        LinearLayout.LayoutParams obLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        obLp.bottomMargin = dp(8);
+        splitChoices.addView(optBundle, obLp);
+
+        splitChoices.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_doc,
+                cBlue, cBlueSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "إرسال base.apk فقط", "حجم أصغر — قد لا يعمل للتطبيقات المقسّمة",
+                v -> {
+                    if (splitDlg[0] != null) splitDlg[0].dismiss();
+                    addAppsWithBundling(chosen, false);
+                }));
+
+        splitDlg[0] = UiHelper.showModernDialog(this,
+                "تطبيقات مقسّمة (Split APK)",
+                "بعض التطبيقات المختارة مقسّمة إلى عدة ملفات. اختر طريقة الإرسال:",
+                splitChoices, cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                null, 0, null, "إلغاء", null);
     }
 
     private void addAppsWithBundling(List<InstalledAppsHelper.AppEntry> chosen, boolean bundleSplits) {
@@ -1769,44 +1844,62 @@ public class MainActivity extends Activity {
                 selectedPackages.clear();
                 currentTab = TAB_SEND;
                 refreshUI();
-                Toast.makeText(MainActivity.this, "تمت إضافة " + count + " تطبيق لقائمة الإرسال ✓", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "تمت إضافة " + count + " تطبيق لقائمة الإرسال", Toast.LENGTH_SHORT).show();
             });
         });
     }
 
     private void showSingleAppActionsDialog(final InstalledAppsHelper.AppEntry app) {
-        String[] opts = app.isSplit
-                ? new String[]{"إضافة base.apk لقائمة الإرسال", "تجميع وإضافة حزمة كاملة (.apks)", "مشاركة عبر النظام", "حفظ نسخة APK"}
-                : new String[]{"إضافة لقائمة الإرسال", "مشاركة عبر النظام", "حفظ نسخة APK في Downloads/QuickBeam"};
-        new AlertDialog.Builder(this)
-                .setTitle(app.label + " (" + TransferFile.formatBytes(app.totalSplitSizeBytes) + ")")
-                .setItems(opts, (d, which) -> {
-                    if (app.isSplit) {
-                        if (which == 0) {
-                            synchronized (queuedFiles) { addUniqueQueueItem(InstalledAppsHelper.toBaseTransferFile(app)); }
-                            Toast.makeText(this, "تمت الإضافة لقائمة الإرسال ✓", Toast.LENGTH_SHORT).show();
-                            renderBottomNav();
-                        } else if (which == 1) {
-                            addAppsWithBundling(Collections.singletonList(app), true);
-                        } else if (which == 2) {
-                            shareInstalledAppViaSystem(app);
-                        } else {
-                            saveInstalledAppCopy(app);
-                        }
-                    } else {
-                        if (which == 0) {
-                            synchronized (queuedFiles) { addUniqueQueueItem(InstalledAppsHelper.toBaseTransferFile(app)); }
-                            Toast.makeText(this, "تمت الإضافة لقائمة الإرسال ✓", Toast.LENGTH_SHORT).show();
-                            renderBottomNav();
-                        } else if (which == 1) {
-                            shareInstalledAppViaSystem(app);
-                        } else {
-                            saveInstalledAppCopy(app);
-                        }
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        final AlertDialog[] dlg = new AlertDialog[1];
+
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.bottomMargin = dp(8);
+
+        if (app.isSplit) {
+            body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_apps,
+                    cPrimary, cPrimarySoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                    "تجميع حزمة كاملة (.apks)", "إضافة كل أجزاء التطبيق للإرسال",
+                    v -> {
+                        if (dlg[0] != null) dlg[0].dismiss();
+                        addAppsWithBundling(Collections.singletonList(app), true);
+                    }), gap);
+        }
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_send,
+                cBlue, cBlueSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                app.isSplit ? "إضافة base.apk لقائمة الإرسال" : "إضافة لقائمة الإرسال",
+                "لإرساله إلى الهاتف المقترن مباشرةً",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    synchronized (queuedFiles) { addUniqueQueueItem(InstalledAppsHelper.toBaseTransferFile(app)); }
+                    Toast.makeText(this, "تمت الإضافة لقائمة الإرسال", Toast.LENGTH_SHORT).show();
+                    renderBottomNav();
+                }), gap);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_globe,
+                cPurple, cPurpleSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "مشاركة عبر تطبيق آخر", "بلوتوث / واتساب / تيليجرام / Quick Share",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    shareInstalledAppViaSystem(app);
+                }), gap);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_download,
+                cWarning, cWarningSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "حفظ نسخة APK على الجهاز", "داخل مجلد Downloads/QuickBeam",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    saveInstalledAppCopy(app);
+                }));
+
+        dlg[0] = UiHelper.showModernDialog(this,
+                app.label,
+                "الحجم: " + TransferFile.formatBytes(app.totalSplitSizeBytes) + (app.isSplit ? "  •  Split APK" : ""),
+                body, cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                null, 0, null, "إلغاء", null);
     }
 
     private void shareInstalledAppViaSystem(InstalledAppsHelper.AppEntry app) {
@@ -2256,12 +2349,28 @@ public class MainActivity extends Activity {
         TextView thLbl = UiHelper.makeText(this, "المظهر", cTextSecondary, 12f, UiHelper.WEIGHT_SEMIBOLD);
         thLbl.setPadding(0, dp(10), 0, dp(6));
         setCard.addView(thLbl);
-        LinearLayout thRow = new LinearLayout(this);
-        thRow.setOrientation(LinearLayout.HORIZONTAL);
-        thRow.addView(makeThemeChip("تلقائي", 0), weightLp(0, 3));
-        thRow.addView(makeThemeChip("فاتح", 1), weightLp(3, 3));
-        thRow.addView(makeThemeChip("داكن", 2), weightLp(3, 0));
-        setCard.addView(thRow);
+        LinearLayout thRow1 = new LinearLayout(this);
+        thRow1.setOrientation(LinearLayout.HORIZONTAL);
+        thRow1.addView(makeThemeChip("تلقائي (النظام)", 0), weightLp(0, 4));
+        thRow1.addView(makeThemeChip("حسب الوقت", 3), weightLp(4, 0));
+        setCard.addView(thRow1);
+
+        LinearLayout thRow2 = new LinearLayout(this);
+        thRow2.setOrientation(LinearLayout.HORIZONTAL);
+        thRow2.addView(makeThemeChip("فاتح", 1), weightLp(0, 4));
+        thRow2.addView(makeThemeChip("داكن", 2), weightLp(4, 0));
+        LinearLayout.LayoutParams tr2Lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tr2Lp.topMargin = dp(7);
+        setCard.addView(thRow2, tr2Lp);
+
+        if (themeMode == 3) {
+            TextView schedNote = UiHelper.makeText(this,
+                    "فاتح من 6:00 صباحًا حتى 6:00 مساءً  •  داكن من 6:00 مساءً حتى 6:00 صباحًا",
+                    cPrimary, 11f, UiHelper.WEIGHT_MEDIUM);
+            schedNote.setPadding(dp(2), dp(6), dp(2), 0);
+            setCard.addView(schedNote);
+        }
 
         // Device Rename row
         LinearLayout devRow = makeSettingRow(R.drawable.ic_phone, "اسم الجهاز الظاهر", deviceName, cBlue, cBlueSoft,
@@ -2455,6 +2564,50 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, REQ_MEDIA_PICKER);
     }
 
+    private void launchFolderPickerDirect() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivityForResult(i, REQ_PICK_FOLDER);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح منتقي المجلدات", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void launchSystemFilePickerDirect() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        i.setType("*/*");
+        try {
+            startActivityForResult(i, REQ_SYS_PICKER);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح متصفح الملفات", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void collectTreeFiles(ContentResolver cr, Uri treeUri, String parentDocId,
+                                  List<Uri> out, int depth, int maxFiles) {
+        if (depth > 6 || out.size() >= maxFiles) return;
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+        String[] proj = {
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+        };
+        try (Cursor c = cr.query(childrenUri, proj, null, null, null)) {
+            if (c == null) return;
+            while (c.moveToNext() && out.size() < maxFiles) {
+                String docId = c.getString(0);
+                String mime = c.getString(1);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    collectTreeFiles(cr, treeUri, docId, out, depth + 1, maxFiles);
+                } else {
+                    out.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void openQrScanner() {
         startActivityForResult(new Intent(this, QrScannerActivity.class), REQ_SCAN_QR);
     }
@@ -2463,7 +2616,12 @@ public class MainActivity extends Activity {
         final EditText input = new EditText(this);
         input.setHint("اكتب أو الصق نصًا أو رابطًا لإرساله فورًا...");
         input.setMinLines(3);
-        input.setPadding(dp(16), dp(12), dp(16), dp(12));
+        input.setTextColor(cTextPrimary);
+        input.setHintTextColor(cTextMuted);
+        input.setTextSize(13.5f);
+        UiHelper.applyFont(input, this, UiHelper.WEIGHT_REGULAR);
+        input.setBackground(UiHelper.roundRectBorder(cBgSurfaceAlt, cBorder, dp(1), dp(14)));
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
 
         // Pre-fill from clipboard if available
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -2474,31 +2632,52 @@ public class MainActivity extends Activity {
             }
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("إرسال نص أو رابط")
-                .setView(input)
-                .setPositiveButton("عرض كـ QR", (d, w) -> {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(input);
+
+        TextView saveFileBtn = UiHelper.makePill(this, "أو حفظ النص وإرساله كملف .txt",
+                cBlueSoft, cBlue, 12f);
+        saveFileBtn.setPadding(dp(14), dp(9), dp(14), dp(9));
+        LinearLayout.LayoutParams sfLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sfLp.topMargin = dp(10);
+        wrap.addView(saveFileBtn, sfLp);
+
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+        saveFileBtn.setOnClickListener(v -> {
+            String txt = input.getText().toString().trim();
+            if (txt.isEmpty()) return;
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            saveTextAsQueuedFile(txt);
+        });
+
+        dlgRef[0] = UiHelper.showModernDialog(this,
+                "إرسال نص أو رابط", null, wrap,
+                cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                "عرض كـ QR", cPrimary,
+                () -> {
                     String txt = input.getText().toString().trim();
                     if (txt.isEmpty()) return;
                     Bitmap qr = QrHelper.generateQrBitmap(txt, dp(220));
                     if (qr == null) { Toast.makeText(this, "النص طويل جدًا للباركود", Toast.LENGTH_SHORT).show(); return; }
                     LinearLayout box = new LinearLayout(this);
                     box.setGravity(Gravity.CENTER);
-                    box.setPadding(dp(16), dp(16), dp(16), dp(16));
+                    box.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    LinearLayout qrWrap = new LinearLayout(this);
+                    qrWrap.setPadding(dp(10), dp(10), dp(10), dp(10));
+                    qrWrap.setBackground(UiHelper.roundRectBorder(Color.WHITE, cBorder, dp(1), dp(16)));
                     ImageView iv = new ImageView(this);
                     iv.setImageBitmap(qr);
-                    box.addView(iv, new LinearLayout.LayoutParams(dp(210), dp(210)));
-                    new AlertDialog.Builder(this).setTitle("باركود النص / الرابط").setView(box)
-                            .setPositiveButton("نسخ", (d2, w2) -> copyText("Text", txt))
-                            .setNegativeButton("إغلاق", null).show();
-                })
-                .setNeutralButton("حفظ وإرسال كملف", (d, w) -> {
-                    String txt = input.getText().toString().trim();
-                    if (txt.isEmpty()) return;
-                    saveTextAsQueuedFile(txt);
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+                    qrWrap.addView(iv, new LinearLayout.LayoutParams(dp(200), dp(200)));
+                    box.addView(qrWrap);
+                    UiHelper.showModernDialog(this,
+                            "باركود النص / الرابط", null, box,
+                            cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                            "نسخ النص", cPrimary, () -> copyText("Text", txt),
+                            "إغلاق", null);
+                },
+                "إلغاء", null);
     }
 
     private void saveTextAsQueuedFile(String text) {
@@ -2515,7 +2694,7 @@ public class MainActivity extends Activity {
                 }
                 mainHandler.post(() -> {
                     refreshUI();
-                    Toast.makeText(MainActivity.this, "تم تجهيز " + name + " للإرسال ✓", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "تم تجهيز " + name + " للإرسال", Toast.LENGTH_SHORT).show();
                 });
             } catch (Exception e) {
                 mainHandler.post(() -> Toast.makeText(MainActivity.this, "تعذر إنشاء الملف النصي", Toast.LENGTH_SHORT).show());
@@ -2530,22 +2709,51 @@ public class MainActivity extends Activity {
             File f = new File(apkPath);
             if (f.exists()) apkSize = f.length();
         }
-        String[] options = new String[]{
-                "باركود QR للتحميل المباشر (بدون إنترنت)",
-                "مشاركة عبر تطبيق آخر (بلوتوث / واتساب / تيليجرام / Quick Share)",
-                "إضافة التطبيق لقائمة الإرسال (لإرساله لجهاز مقترن)",
-                "حفظ نسخة APK في Downloads/QuickBeam"
-        };
-        new AlertDialog.Builder(this)
-                .setTitle("إرسال Abu Haiba Sender (" + TransferFile.formatBytes(apkSize) + ")")
-                .setItems(options, (d, which) -> {
-                    if (which == 0) showSelfApkQrDialog();
-                    else if (which == 1) shareSelfApkViaSystem();
-                    else if (which == 2) addSelfApkToQueue();
-                    else saveSelfApkCopy();
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        final AlertDialog[] dlg = new AlertDialog[1];
+
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.bottomMargin = dp(8);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_qr,
+                cPrimary, cPrimarySoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "باركود QR للتحميل المباشر", "يمسحه الهاتف الآخر ويحمّل التطبيق بدون إنترنت",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    showSelfApkQrDialog();
+                }), gap);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_send,
+                cBlue, cBlueSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "مشاركة عبر تطبيق آخر", "بلوتوث / واتساب / تيليجرام / Quick Share",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    shareSelfApkViaSystem();
+                }), gap);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_add,
+                cPurple, cPurpleSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "إضافة لقائمة الإرسال", "إرسال التطبيق مباشرةً للهاتف المقترن",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    addSelfApkToQueue();
+                }), gap);
+
+        body.addView(UiHelper.makeDialogOptionRow(this, R.drawable.ic_download,
+                cWarning, cWarningSoft, cBgSurfaceAlt, cBorder, cTextPrimary, cTextMuted,
+                "حفظ نسخة APK على الجهاز", "داخل مجلد Downloads/QuickBeam",
+                v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    saveSelfApkCopy();
+                }));
+
+        dlg[0] = UiHelper.showModernDialog(this,
+                "مشاركة Abu Haiba Sender",
+                "حجم النسخة المثبتة: " + TransferFile.formatBytes(apkSize),
+                body, cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                null, 0, null, "إلغاء", null);
     }
 
     private void showSelfApkQrDialog() {
@@ -2563,29 +2771,32 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(20), dp(14), dp(20), dp(10));
-        box.addView(UiHelper.makeText(this,
-                "خلّي الموبايل التاني يصوّر الباركود بكاميرته وهيحمّل التطبيق فورًا:", cTextSecondary, 12.5f, UiHelper.WEIGHT_REGULAR));
+
         Bitmap qr = QrHelper.generateQrBitmap(apkUrl, dp(220));
         if (qr != null) {
             LinearLayout qrWrap = new LinearLayout(this);
-            qrWrap.setPadding(dp(10), dp(10), dp(10), dp(10));
-            qrWrap.setBackground(UiHelper.roundRectBorder(Color.WHITE, cBorder, dp(1), dp(16)));
+            qrWrap.setPadding(dp(12), dp(12), dp(12), dp(12));
+            qrWrap.setBackground(UiHelper.roundRectBorder(Color.WHITE, cBorder, dp(1), dp(18)));
             ImageView iv = new ImageView(this);
             iv.setImageBitmap(qr);
-            qrWrap.addView(iv, new LinearLayout.LayoutParams(dp(200), dp(200)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(12);
-            box.addView(qrWrap, lp);
+            qrWrap.addView(iv, new LinearLayout.LayoutParams(dp(196), dp(196)));
+            box.addView(qrWrap);
         }
+        TextView copyPageBtn = UiHelper.makePill(this, "نسخ رابط صفحة المتصفح", cBlueSoft, cBlue, 12f);
+        copyPageBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        copyPageBtn.setOnClickListener(v -> copyText("Web URL", pageUrl));
+        LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cpLp.topMargin = dp(12);
+        box.addView(copyPageBtn, cpLp);
+
         refreshUI();
-        new AlertDialog.Builder(this)
-                .setTitle("تحميل Abu Haiba Sender بالباركود")
-                .setView(box)
-                .setPositiveButton("نسخ رابط التحميل", (d, w) -> copyText("APK URL", apkUrl))
-                .setNeutralButton("نسخ رابط الصفحة", (d, w) -> copyText("Web URL", pageUrl))
-                .setNegativeButton("إغلاق", null)
-                .show();
+        UiHelper.showModernDialog(this,
+                "تحميل Abu Haiba Sender بالباركود",
+                "وجّه كاميرا الهاتف الآخر نحو الباركود ليحمّل التطبيق فورًا:",
+                box, cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                "نسخ رابط التحميل", cPrimary, () -> copyText("APK URL", apkUrl),
+                "إغلاق", null);
     }
 
     private void shareSelfApkViaSystem() {
@@ -2825,8 +3036,45 @@ public class MainActivity extends Activity {
                 addUrisToQueue(picked);
                 currentTab = TAB_SEND;
                 refreshUI();
-                Toast.makeText(this, "تمت إضافة " + picked.size() + " ملف للإرسال ✓", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "تمت إضافة " + picked.size() + " ملف للإرسال", Toast.LENGTH_SHORT).show();
             }
+        } else if (requestCode == REQ_SYS_PICKER && resultCode == RESULT_OK && data != null) {
+            List<Uri> picked = new ArrayList<>();
+            if (data.getClipData() != null) {
+                ClipData cd = data.getClipData();
+                for (int i = 0; i < cd.getItemCount(); i++) {
+                    Uri u = cd.getItemAt(i).getUri();
+                    if (u != null) picked.add(u);
+                }
+            } else if (data.getData() != null) {
+                picked.add(data.getData());
+            }
+            if (!picked.isEmpty()) {
+                addUrisToQueue(picked);
+                currentTab = TAB_SEND;
+                refreshUI();
+                Toast.makeText(this, "تمت إضافة " + picked.size() + " ملف للإرسال", Toast.LENGTH_SHORT).show();
+            }
+        } else if (requestCode == REQ_PICK_FOLDER && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            final Uri treeUri = data.getData();
+            Toast.makeText(this, "جارٍ جمع ملفات المجلد بالكامل...", Toast.LENGTH_SHORT).show();
+            transferExec.execute(() -> {
+                List<Uri> found = new ArrayList<>();
+                try {
+                    String rootDocId = DocumentsContract.getTreeDocumentId(treeUri);
+                    collectTreeFiles(getContentResolver(), treeUri, rootDocId, found, 0, 250);
+                } catch (Exception ignored) {}
+                mainHandler.post(() -> {
+                    if (found.isEmpty()) {
+                        Toast.makeText(MainActivity.this, "المجلد فارغ أو تعذر قراءته", Toast.LENGTH_LONG).show();
+                    } else {
+                        addUrisToQueue(found);
+                        currentTab = TAB_SEND;
+                        refreshUI();
+                        Toast.makeText(MainActivity.this, "تمت إضافة " + found.size() + " ملف من المجلد", Toast.LENGTH_LONG).show();
+                    }
+                });
+            });
         } else if (requestCode == REQ_SCAN_QR && resultCode == RESULT_OK && data != null) {
             String raw = data.getStringExtra(QrScannerActivity.EXTRA_RESULT);
             if (raw == null || raw.trim().isEmpty()) return;
@@ -2835,23 +3083,23 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "تمت قراءة باركود " + info.deviceName + " — جارٍ الاتصال...", Toast.LENGTH_SHORT).show();
                 performPairRequest(info.ip, info.port, info.password);
             } else if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                new AlertDialog.Builder(this)
-                        .setTitle("تم مسح رابط")
-                        .setMessage(raw)
-                        .setPositiveButton("فتح الرابط", (d, w) -> {
+                TextView copyUrlBtn = UiHelper.makePill(this, "نسخ الرابط", cBlueSoft, cBlue, 12f);
+                copyUrlBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+                copyUrlBtn.setOnClickListener(v -> copyText("QR", raw));
+                UiHelper.showModernDialog(this,
+                        "تم مسح رابط", raw, copyUrlBtn,
+                        cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                        "فتح الرابط", cPrimary, () -> {
                             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(raw))); }
                             catch (Exception e) { Toast.makeText(this, "تعذر فتح الرابط", Toast.LENGTH_SHORT).show(); }
-                        })
-                        .setNeutralButton("نسخ", (d, w) -> copyText("QR", raw))
-                        .setNegativeButton("إغلاق", null)
-                        .show();
+                        },
+                        "إغلاق", null);
             } else {
-                new AlertDialog.Builder(this)
-                        .setTitle("نتيجة مسح الباركود")
-                        .setMessage(raw)
-                        .setPositiveButton("نسخ", (d, w) -> copyText("QR", raw))
-                        .setNegativeButton("إغلاق", null)
-                        .show();
+                UiHelper.showModernDialog(this,
+                        "نتيجة مسح الباركود", raw, null,
+                        cBgSurface, cBgSurfaceAlt, cTextPrimary, cTextSecondary, cPrimary,
+                        "نسخ", cPrimary, () -> copyText("QR", raw),
+                        "إغلاق", null);
             }
         }
     }

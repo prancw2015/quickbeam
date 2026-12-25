@@ -1,7 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="@android:color/transparent"
-        android:pathData="M4,4h6v6H4zM14,4h6v6h-6zM4,14h6v6H4zM14,14h2v2h-2zM18,14h2v2h-2zM14,18h2v2h-2zM18,18h2v2h-2z"
-        android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="1.9" />
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Top-left finder -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.5,3.5h6v6h-6z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.75,5.75h1.5v1.5h-1.5z" />
+    <!-- Top-right finder -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M14.5,3.5h6v6h-6z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16.75,5.75h1.5v1.5h-1.5z" />
+    <!-- Bottom-left finder -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.5,14.5h6v6h-6z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.9" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5.75,16.75h1.5v1.5h-1.5z" />
+    <!-- Bottom-right QR data modules -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,14h2.2v2.2h-2.2zM18.3,14h2.2v2.2h-2.2zM14,18.3h2.2v2.2h-2.2zM16.2,16.2h2.1v2.1h-2.1zM18.3,18.3h2.2v2.2h-2.2z" />
 </vector>
