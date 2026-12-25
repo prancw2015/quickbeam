@@ -1,0 +1,17 @@
+{
+  "appName": "QuickBeam (نقل سريع)",
+  "packageName": "com.quickbeam.share",
+  "versionName": "1.4.0",
+  "versionCode": 5,
+  "releaseTitle": "QuickBeam v1.4.0 — التحديث الداخلي المباشر",
+  "releaseNotes": "- إضافة التحديث الداخلي المباشر أونلاين من GitHub عبر زر في الهيدر وكارت في تبويب الإرسال.\n- فحص تلقائي خفيف عند الفتح (بدون إزعاج عند عدم وجود إنترنت).\n- تنزيل التحديث داخل التطبيق مع شريط تقدم والتحقق من سلامة الملف (SHA-256) قبل التثبيت.\n- تحديث اسم الملف المرسل عبر SelfApkProvider إلى QuickBeam-v1.4.0.apk.",
+  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.4.0",
+  "assets": [
+    {
+      "name": "QuickBeam-v1.4.0.apk",
+      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.4.0.apk",
+      "size": 292274,
+      "sha256": "4be9b046ad3adb1d6d7b2de2b74c10d551a30cec913991a73ba1303051cbea9c"
+    }
+  ]
+}
