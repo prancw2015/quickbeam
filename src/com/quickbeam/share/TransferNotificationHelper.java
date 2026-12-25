@@ -49,7 +49,7 @@ public final class TransferNotificationHelper {
             if (nm.getNotificationChannel(CHANNEL_UPDATES) == null) {
                 NotificationChannel ch = new NotificationChannel(
                         CHANNEL_UPDATES, "إشعارات التحديثات الجديدة", NotificationManager.IMPORTANCE_DEFAULT);
-                ch.setDescription("تنبيه تلقائي عند توفر إصدار جديد من أبو هيبة سندر");
+                ch.setDescription("تنبيه تلقائي عند توفر إصدار جديد من Abu Haiba Sender");
                 ch.setShowBadge(true);
                 ch.enableLights(true);
                 ch.setLightColor(Color.parseColor("#0D9488"));
@@ -129,7 +129,7 @@ public final class TransferNotificationHelper {
             }
             PendingIntent pi = PendingIntent.getActivity(ctx, NOTIF_UPDATE_ID, openIntent, piFlags);
 
-            String title = "تحديث جديد متاح — أبو هيبة سندر v" + versionName;
+            String title = "تحديث جديد متاح — Abu Haiba Sender v" + versionName;
             String shortBody = (releaseTitle != null && !releaseTitle.trim().isEmpty())
                     ? (releaseTitle.trim() + " • اضغط للتنزيل والتثبيت")
                     : "إصدار جديد جاهز للتنزيل من داخل التطبيق. اضغط للتحديث.";

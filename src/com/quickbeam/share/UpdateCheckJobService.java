@@ -32,7 +32,7 @@ public class UpdateCheckJobService extends JobService {
                     .setPersisted(true)
                     .build();
             js.schedule(info);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     @Override

@@ -124,8 +124,9 @@ public class MediaPickerActivity extends Activity {
         super.onCreate(savedInstanceState);
         currentTab = getIntent().getIntExtra(EXTRA_INITIAL_TAB, TAB_ALL);
         loadThemeColors();
-        UiHelper.applySystemBars(this, cBgSurface, cBgSurface, isDarkTheme);
         buildUi();
+        getWindow().getDecorView().post(() ->
+                UiHelper.applySystemBars(MediaPickerActivity.this, cBgSurface, cBgSurface, isDarkTheme));
         if (hasMediaPermission()) {
             loadAllMediaAsync();
         } else {

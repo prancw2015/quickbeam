@@ -23,7 +23,7 @@ public class SelfApkProvider extends ContentProvider {
     public static final String APK_MIME = "application/vnd.android.package-archive";
 
     public static String selfApkFileName() {
-        return "AbuHaibaSender-v1.6.0.apk";
+        return "AbuHaibaSender-v1.6.1.apk";
     }
 
     public static Uri selfApkUri() {

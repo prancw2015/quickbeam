@@ -230,6 +230,7 @@ public class MainActivity extends Activity {
 
         loadColors();
         buildShell();
+        rootLayout.post(() -> UiHelper.applySystemBars(MainActivity.this, cBgScreen, cBgSurface, isDarkTheme()));
         initWebServer();
         startNetworkServices();
 
@@ -2536,7 +2537,7 @@ public class MainActivity extends Activity {
                 "حفظ نسخة APK في Downloads/QuickBeam"
         };
         new AlertDialog.Builder(this)
-                .setTitle("إرسال «أبو هيبة سندر» (" + TransferFile.formatBytes(apkSize) + ")")
+                .setTitle("إرسال Abu Haiba Sender (" + TransferFile.formatBytes(apkSize) + ")")
                 .setItems(options, (d, which) -> {
                     if (which == 0) showSelfApkQrDialog();
                     else if (which == 1) shareSelfApkViaSystem();
@@ -2579,7 +2580,7 @@ public class MainActivity extends Activity {
         }
         refreshUI();
         new AlertDialog.Builder(this)
-                .setTitle("تحميل «أبو هيبة سندر» بالباركود")
+                .setTitle("تحميل Abu Haiba Sender بالباركود")
                 .setView(box)
                 .setPositiveButton("نسخ رابط التحميل", (d, w) -> copyText("APK URL", apkUrl))
                 .setNeutralButton("نسخ رابط الصفحة", (d, w) -> copyText("Web URL", pageUrl))
@@ -2596,7 +2597,7 @@ public class MainActivity extends Activity {
             send.putExtra(Intent.EXTRA_SUBJECT, SelfApkProvider.selfApkFileName());
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             send.setClipData(ClipData.newUri(getContentResolver(), SelfApkProvider.selfApkFileName(), uri));
-            startActivity(Intent.createChooser(send, "إرسال «أبو هيبة سندر» عبر..."));
+            startActivity(Intent.createChooser(send, "إرسال Abu Haiba Sender عبر..."));
         } catch (Exception e) {
             Toast.makeText(this, "تعذر فتح مشاركة النظام", Toast.LENGTH_LONG).show();
         }

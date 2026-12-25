@@ -59,6 +59,7 @@ echo "2/6 Linking resources and generating R.java..."
   --target-sdk-version 35 \
   --version-code "$VERSION_CODE" \
   --version-name "$VERSION_NAME" \
+  -0 ttf -0 otf \
   --java "$GEN_DIR" \
   --auto-add-overlay \
   "$OUT_DIR/compiled_res/res.zip"

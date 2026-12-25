@@ -55,14 +55,17 @@ public final class UiHelper {
             }
             if (fontRegular == null) fontRegular = app.getResources().getFont(R.font.plex_arabic_regular);
             return fontRegular;
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             return weight >= WEIGHT_SEMIBOLD ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
         }
     }
 
     public static void applyFont(TextView tv, Context ctx, int weight) {
-        tv.setTypeface(getFont(ctx, weight));
-        tv.setIncludeFontPadding(false);
+        if (tv == null) return;
+        try {
+            tv.setTypeface(getFont(ctx, weight));
+            tv.setIncludeFontPadding(false);
+        } catch (Throwable ignored) {}
     }
 
     public static int dp(Context ctx, float dp) {
@@ -160,30 +163,35 @@ public final class UiHelper {
     @SuppressWarnings("deprecation")
     public static void applySystemBars(Activity activity, int statusBarColor, int navBarColor, boolean isDark) {
         if (activity == null) return;
-        Window w = activity.getWindow();
-        if (w == null) return;
-        w.setStatusBarColor(statusBarColor);
-        w.setNavigationBarColor(navBarColor);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController ctrl = w.getInsetsController();
-            if (ctrl != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                ctrl.setSystemBarsAppearance(isDark ? 0 : mask, mask);
+        try {
+            Window w = activity.getWindow();
+            if (w == null) return;
+            w.setStatusBarColor(statusBarColor);
+            w.setNavigationBarColor(navBarColor);
+            View decor = w.peekDecorView();
+            if (decor == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowInsetsController ctrl = w.getInsetsController();
+                if (ctrl != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    ctrl.setSystemBarsAppearance(isDark ? 0 : mask, mask);
+                }
+            } else {
+                int flags = decor.getSystemUiVisibility();
+                int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                flags = isDark ? (flags & ~lightFlags) : (flags | lightFlags);
+                decor.setSystemUiVisibility(flags);
             }
-        } else {
-            View decor = w.getDecorView();
-            int flags = decor.getSystemUiVisibility();
-            int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            flags = isDark ? (flags & ~lightFlags) : (flags | lightFlags);
-            decor.setSystemUiVisibility(flags);
-        }
+        } catch (Throwable ignored) {}
     }
 
     public static void applySoftElevation(View v, Context ctx, float elevationDp, boolean isDark) {
         if (v == null) return;
-        v.setElevation(dp(ctx, isDark ? Math.max(1f, elevationDp * 0.6f) : elevationDp));
-        v.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        try {
+            v.setElevation(dp(ctx, isDark ? Math.max(1f, elevationDp * 0.6f) : elevationDp));
+            v.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        } catch (Throwable ignored) {}
     }
 
     public interface QueryListener {

@@ -44,7 +44,7 @@ public class RadarPulseView extends View {
                 centerIcon = centerIcon.mutate();
                 centerIcon.setTint(Color.WHITE);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         setAccentColor(accentColor);
     }
 
