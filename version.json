@@ -1,17 +1,17 @@
 {
-  "appName": "أبو هيبة سندر",
+  "appName": "Abu Haiba Sender",
   "packageName": "com.quickbeam.share",
-  "versionName": "1.6.0",
-  "versionCode": 7,
-  "releaseTitle": "أبو هيبة سندر v1.6.0 — التصميم الفيروزي + IBM Plex + إشعارات التحديث",
-  "releaseNotes": "- تصحيح الاسم إلى «أبو هيبة سندر» (Abu Haiba Sender) مع هوية بصرية جديدة كلياً باللون الفيروزي (Teal) للوضعين الفاتح والداكن\n- دمج خط IBM Plex Sans Arabic الرسمي بـ 4 أوزان (Regular / Medium / SemiBold / Bold)\n- أيقونة تطبيق جديدة ومجموعة أيقونات Vector متناسقة بنمط Rounded Stroke\n- إشعارات تلقائية عند صدور أي تحديث جديد (قناة إشعارات مستقلة + فحص خلفي كل 12 ساعة عبر JobScheduler)\n- رادار بحث نابض للأجهزة القريبة (RadarPulseView) + بطاقة إرسال رئيسية بتدرج فيروزي + شريط إرسال عائم فوق شريط التنقل\n- منتقي ملفات مطوّر بشبكة صور وفيديو 3 أعمدة + بحث مدمج + تبويب تطبيقات أسرع عبر ViewHolder\n- شريط تنقل سفلي Material 3 بحبة نشطة وانتقالات تلاشي ناعمة + نوافذ حوار دائرية 24dp",
-  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.6.0",
+  "versionName": "1.6.1",
+  "versionCode": 8,
+  "releaseTitle": "Abu Haiba Sender v1.6.1 — إصلاح الإغلاق الفوري + الاسم الإنجليزي",
+  "releaseNotes": "- إصلاح الإغلاق الفوري عند فتح التطبيق (إلغاء ضغط ملفات الخطوط TTF داخل الـ APK باستخدام -0 ttf لتعمل Resources.getFont بسلاسة على جميع إصدارات أندرويد)\n- إزالة android:fontFamily من AppTheme وتطبيق خط IBM Plex Sans Arabic بأمان داخل UiHelper مع حماية try/catch (Throwable)\n- تأجيل ضبط ألوان وأيقونات شريط الحالة والتنقل إلى ما بعد تثبيت الواجهة لتجنب أي كراش على HyperOS وRealme UI وأندرويد 16\n- تغيير اسم التطبيق إلى الإنجليزية: Abu Haiba Sender\n- يتضمن كل مميزات v1.6.0: التصميم الفيروزي (Teal)، إشعارات التحديث التلقائية (JobScheduler كل 12 ساعة)، رادار البحث النابض، شبكة الصور والفيديو 3 أعمدة، وشريط الإرسال العائم",
+  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.6.1",
   "assets": [
     {
-      "name": "QuickBeam-v1.6.0.apk",
-      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.6.0.apk",
-      "size": 760324,
-      "sha256": "c350719d8501eda038d8df21e51ae164c4b8230a557de2dde298b473b13a7f48"
+      "name": "QuickBeam-v1.6.1.apk",
+      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.6.1.apk",
+      "size": 1309188,
+      "sha256": "022c5c560f7eb731bac1f983839d23dea183f1a3ee9d2435b2a2f0461daf95e7"
     }
   ]
 }
