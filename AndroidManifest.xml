@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.quickbeam.share"
-    android:versionCode="5"
-    android:versionName="1.4.0">
+    android:versionCode="6"
+    android:versionName="1.5.0">
 
     <!-- Local LAN / Wi-Fi / Hotspot transfers + optional GitHub in-app update check -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -11,13 +11,23 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- List & send installed apps (ShareIt-style) on Android 11+ -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- Tabbed media file picker (Photos, Videos, Audio, Docs, APKs) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
     <!-- For scanning pairing QR / barcodes -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
-    <!-- Legacy storage fallback only for Android 8 - 9; Android 10+ uses MediaStore.Downloads -->
+    <!-- Legacy storage fallback only for Android 8 - 12 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -66,10 +76,22 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
+        <activity
+            android:name=".MediaPickerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
         <!-- Read-only provider to share this app's own APK safely via Bluetooth/WhatsApp/etc. -->
         <provider
             android:name=".SelfApkProvider"
             android:authorities="com.quickbeam.share.selfapk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- Read-only provider to share any installed app APK (or split .apks bundle) safely -->
+        <provider
+            android:name=".InstalledApkProvider"
+            android:authorities="com.quickbeam.share.installedapk"
             android:exported="false"
             android:grantUriPermissions="true" />
 

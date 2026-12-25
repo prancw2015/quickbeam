@@ -81,6 +81,13 @@ public class HistoryStore {
         return new ArrayList<>(records);
     }
 
+    public synchronized void removeAt(int index) {
+        if (index >= 0 && index < records.size()) {
+            records.remove(index);
+            save();
+        }
+    }
+
     public synchronized void clear() {
         records.clear();
         save();

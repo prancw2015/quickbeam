@@ -1,5 +1,6 @@
 package com.quickbeam.share;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -26,8 +27,11 @@ import java.util.Locale;
 
 /**
  * In-app online updater backed by GitHub (releases/version.json CDN + GitHub Releases API fallback).
- * Zero external dependencies. Supports progress callbacks, cancellation, SHA-256 verification,
- * and automatic Android package installer handoff.
+ * Fixes the double-tap/re-download bug permanently:
+ *  - Verifies cached APK by size & SHA-256 and never re-downloads if already ready.
+ *  - Returns LaunchResult (LAUNCHED / NEED_PERMISSION / FAILED) so Activity automatically
+ *    launches the installer inside onResume()/onActivityResult() right after the user grants
+ *    "Allow from this source".
  */
 public final class AppUpdater {
 
@@ -37,6 +41,10 @@ public final class AppUpdater {
             "https://raw.githubusercontent.com/" + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases/version.json";
     public static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/" + GITHUB_OWNER + "/" + GITHUB_REPO + "/releases/latest";
+
+    public static final int REQ_UNKNOWN_SOURCES = 409;
+
+    public enum LaunchResult { LAUNCHED, NEED_PERMISSION, FAILED }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean cancelRequested = false;
@@ -76,7 +84,7 @@ public final class AppUpdater {
 
     public interface DownloadCallback {
         void onProgress(int percent, String detail);
-        void onReadyToInstall(File apkFile);
+        void onReadyToInstall(File apkFile, LaunchResult result);
         void onError(String message);
     }
 
@@ -88,7 +96,7 @@ public final class AppUpdater {
         try {
             return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
         } catch (Exception e) {
-            return "1.4.0";
+            return "1.5.0";
         }
     }
 
@@ -99,8 +107,36 @@ public final class AppUpdater {
             }
             return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode;
         } catch (Exception e) {
-            return 5;
+            return 6;
         }
+    }
+
+    public static File safeTargetApkFile(Context ctx, UpdateInfo info) {
+        File updatesDir = new File(ctx.getCacheDir(), "updates");
+        String safeName = info.assetName != null && !info.assetName.isEmpty()
+                ? info.assetName.replaceAll("[^a-zA-Z0-9._-]", "_")
+                : ("QuickBeam-v" + info.versionName + ".apk");
+        if (!safeName.toLowerCase(Locale.US).endsWith(".apk")) safeName += ".apk";
+        return new File(updatesDir, safeName);
+    }
+
+    /**
+     * Returns the already-downloaded APK if it exists and passes size + SHA-256 verification.
+     * Prevents unnecessary re-downloads when returning from Android settings.
+     */
+    public static File getCachedVerifiedApk(Context ctx, UpdateInfo info) {
+        if (info == null) return null;
+        File f = safeTargetApkFile(ctx, info);
+        if (!f.exists() || f.length() < 50_000L) return null;
+        if (info.assetSizeBytes > 0L && f.length() != info.assetSizeBytes) return null;
+        if (info.sha256 != null && !info.sha256.trim().isEmpty()) {
+            try {
+                if (!computeSha256(f).equalsIgnoreCase(info.sha256.trim())) return null;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return f;
     }
 
     public static void checkForUpdate(final Context ctx, final CheckCallback cb) {
@@ -132,6 +168,9 @@ public final class AppUpdater {
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(12000);
             conn.setReadTimeout(12000);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Pragma", "no-cache");
             conn.setRequestProperty("User-Agent", "QuickBeam/" + currentVer);
             if (conn.getResponseCode() < 200 || conn.getResponseCode() >= 300) return null;
             String body = readStream(conn.getInputStream());
@@ -166,6 +205,7 @@ public final class AppUpdater {
         HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_RELEASE_API).openConnection();
         conn.setConnectTimeout(15000);
         conn.setReadTimeout(15000);
+        conn.setUseCaches(false);
         conn.setRequestProperty("Accept", "application/vnd.github+json");
         conn.setRequestProperty("User-Agent", "QuickBeam/" + currentVer);
         try {
@@ -198,12 +238,22 @@ public final class AppUpdater {
         }
     }
 
-    public static void downloadAndInstall(final Context ctx, final UpdateInfo info, final DownloadCallback cb) {
+    public static void downloadAndInstall(final Activity activity, final UpdateInfo info, final DownloadCallback cb) {
         cancelRequested = false;
         new Thread(() -> {
+            // Fast path: already downloaded & verified? Jump straight to installer!
+            File cached = getCachedVerifiedApk(activity, info);
+            if (cached != null) {
+                MAIN.post(() -> {
+                    LaunchResult res = launchInstaller(activity, cached);
+                    cb.onReadyToInstall(cached, res);
+                });
+                return;
+            }
+
             HttpURLConnection conn = null;
             try {
-                File updatesDir = new File(ctx.getCacheDir(), "updates");
+                File updatesDir = new File(activity.getCacheDir(), "updates");
                 if (updatesDir.exists()) {
                     File[] old = updatesDir.listFiles();
                     if (old != null) {
@@ -216,17 +266,13 @@ public final class AppUpdater {
                     updatesDir.mkdirs();
                 }
 
-                String safeName = info.assetName != null && !info.assetName.isEmpty()
-                        ? info.assetName.replaceAll("[^a-zA-Z0-9._-]", "_")
-                        : ("QuickBeam-v" + info.versionName + ".apk");
-                if (!safeName.toLowerCase(Locale.US).endsWith(".apk")) safeName += ".apk";
-                final File apkFile = new File(updatesDir, safeName);
-
+                final File apkFile = safeTargetApkFile(activity, info);
                 conn = (HttpURLConnection) new URL(info.downloadUrl).openConnection();
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(45000);
-                conn.setRequestProperty("User-Agent", "QuickBeam/" + getCurrentVersionName(ctx));
+                conn.setUseCaches(false);
+                conn.setRequestProperty("User-Agent", "QuickBeam/" + getCurrentVersionName(activity));
 
                 int code = conn.getResponseCode();
                 if (code < 200 || code >= 300) {
@@ -276,8 +322,8 @@ public final class AppUpdater {
                 }
 
                 MAIN.post(() -> {
-                    cb.onReadyToInstall(apkFile);
-                    launchInstaller(ctx, apkFile);
+                    LaunchResult res = launchInstaller(activity, apkFile);
+                    cb.onReadyToInstall(apkFile, res);
                 });
             } catch (Exception e) {
                 final String msg = e.getMessage() != null ? e.getMessage() : "فشل تنزيل التحديث";
@@ -288,28 +334,36 @@ public final class AppUpdater {
         }, "quickbeam-update-dl").start();
     }
 
-    public static void launchInstaller(Context ctx, File apkFile) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(ctx, "اسمح لـ «نقل سريع» بتثبيت التحديثات ثم اضغط تثبيت مرة أخرى", Toast.LENGTH_LONG).show();
+    public static boolean canInstallPackages(Context ctx) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ctx.getPackageManager().canRequestPackageInstalls();
+    }
+
+    public static LaunchResult launchInstaller(Activity activity, File apkFile) {
+        if (!canInstallPackages(activity)) {
+            Toast.makeText(activity,
+                    "فعّل «السماح من هذا المصدر» ثم ارجع للتطبيق — سيبدأ التثبيت تلقائيًا ✓",
+                    Toast.LENGTH_LONG).show();
             try {
                 Intent settingsIntent = new Intent(
                         Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + ctx.getPackageName()));
-                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(settingsIntent);
+                        Uri.parse("package:" + activity.getPackageName()));
+                activity.startActivityForResult(settingsIntent, REQ_UNKNOWN_SOURCES);
             } catch (Exception e) {
-                Toast.makeText(ctx, "تعذر فتح إعدادات التثبيت", Toast.LENGTH_SHORT).show();
+                Toast.makeText(activity, "تعذر فتح إعدادات التثبيت", Toast.LENGTH_SHORT).show();
+                return LaunchResult.FAILED;
             }
-            return;
+            return LaunchResult.NEED_PERMISSION;
         }
         try {
             Uri uri = UpdateApkProvider.uriForFile(apkFile.getName());
             Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(uri, UpdateApkProvider.APK_MIME);
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(install);
+            activity.startActivity(install);
+            return LaunchResult.LAUNCHED;
         } catch (Exception e) {
-            Toast.makeText(ctx, "تعذر فتح مثبت التطبيقات: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "تعذر فتح مثبت التطبيقات: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            return LaunchResult.FAILED;
         }
     }
 
@@ -322,7 +376,6 @@ public final class AppUpdater {
             String name = obj.optString("name", "").toLowerCase(Locale.US);
             if (!name.endsWith(".apk")) continue;
             if (firstApk == null) firstApk = obj;
-            // QuickBeam is universal pure-Java/DEX (+ZXing), prefer universal release APK
             if (name.contains("release") || name.contains("quickbeam")) return obj;
         }
         return firstApk;

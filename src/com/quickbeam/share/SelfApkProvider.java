@@ -23,7 +23,7 @@ public class SelfApkProvider extends ContentProvider {
     public static final String APK_MIME = "application/vnd.android.package-archive";
 
     public static String selfApkFileName() {
-        return "QuickBeam-v1.4.0.apk";
+        return "QuickBeam-v1.5.0.apk";
     }
 
     public static Uri selfApkUri() {
