@@ -1,17 +1,17 @@
 {
-  "appName": "QuickBeam (نقل سريع)",
+  "appName": "أبو هيبة سنتر",
   "packageName": "com.quickbeam.share",
-  "versionName": "1.4.0",
-  "versionCode": 5,
-  "releaseTitle": "QuickBeam v1.4.0 — التحديث الداخلي المباشر",
-  "releaseNotes": "- إضافة التحديث الداخلي المباشر أونلاين من GitHub عبر زر في الهيدر وكارت في تبويب الإرسال.\n- فحص تلقائي خفيف عند الفتح (بدون إزعاج عند عدم وجود إنترنت).\n- تنزيل التحديث داخل التطبيق مع شريط تقدم والتحقق من سلامة الملف (SHA-256) قبل التثبيت.\n- تحديث اسم الملف المرسل عبر SelfApkProvider إلى QuickBeam-v1.4.0.apk.",
-  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.4.0",
+  "versionName": "1.5.0",
+  "versionCode": 6,
+  "releaseTitle": "أبو هيبة سنتر v1.5.0 — الواجهة الجديدة + التطبيقات + التحديث المصلَح",
+  "releaseNotes": "- الاسم الجديد: أبو هيبة سنتر\n- واجهة جديدة نظيفة بـ 4 تبويبات وشريط سفلي (إرسال / التطبيقات / استقبال / المزيد)\n- منتقي ملفات مدمج بتبويبات (الكل / صور / فيديو / صوت / مستندات / APK) + تحديد الكل + اختيار مجلد كامل\n- تبويب التطبيقات المثبتة (مثل SHAREit) بأيقوناتها مع بحث وفرز ودعم تجميع Split APKs (.apks)\n- حل مشكلة التحديث الداخلي نهائياً (حفظ الملف، تثبيت تلقائي بعد إذن المصدر، بدون إعادة تنزيل)\n- إرسال نص/رابط، معاينات الصور والفيديو، حذف فردي وإعادة إرسال من السجل، تبديل المظهر (تلقائي/فاتح/داكن)، وإشعار تقدم النقل",
+  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.5.0",
   "assets": [
     {
-      "name": "QuickBeam-v1.4.0.apk",
-      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.4.0.apk",
-      "size": 292274,
-      "sha256": "4be9b046ad3adb1d6d7b2de2b74c10d551a30cec913991a73ba1303051cbea9c"
+      "name": "QuickBeam-v1.5.0.apk",
+      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.5.0.apk",
+      "size": 321583,
+      "sha256": "b39528286e6dd4279d4c3098400143405b3ab263b40b0af91e6458634fd1d750"
     }
   ]
 }
