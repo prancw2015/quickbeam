@@ -1,0 +1,18 @@
+# Private signing credentials & keystore (stored privately in Google Drive ONLY!)
+signing.properties
+SIGNING_INFO.txt
+*.jks
+*.p12
+*.keystore
+
+# Build outputs & archives
+build/
+*.apk
+*.aab
+*.zip
+
+# Local/IDE files
+local.properties
+.idea/
+.gradle/
+.DS_Store

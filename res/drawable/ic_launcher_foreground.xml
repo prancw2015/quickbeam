@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Signal arcs -->
+    <path android:fillColor="#A7F3D0"
+        android:pathData="M54,24c16.57,0 30,13.43 30,30h-6c0,-13.25 -10.75,-24 -24,-24s-24,10.75 -24,24h-6c0,-16.57 13.43,-30 30,-30z" />
+    <!-- Central lightning bolt / fast transfer arrow -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M58,28L36,58h16l-4,22l24,-30H56l2,-22z" />
+</vector>
