@@ -1,11 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Signal arcs -->
-    <path android:fillColor="#A7F3D0"
-        android:pathData="M54,24c16.57,0 30,13.43 30,30h-6c0,-13.25 -10.75,-24 -24,-24s-24,10.75 -24,24h-6c0,-16.57 13.43,-30 30,-30z" />
-    <!-- Central lightning bolt / fast transfer arrow -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M58,28L36,58h16l-4,22l24,-30H56l2,-22z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer signal rings -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,22 A32,32 0 0,1 86,54"
+        android:strokeColor="#99CCFBF1"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.2" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,32 A22,22 0 0,1 76,54"
+        android:strokeColor="#CCF0FDFA"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.2" />
+    <!-- Sleek modern paper-plane / sender mark -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31.5,52.8 L71.2,35.6 C74.4,34.2 77.6,37.4 76.2,40.6 L59.0,80.3 C57.6,83.6 52.8,83.2 51.9,79.7 L47.7,62.3 L30.3,58.1 C26.8,57.2 26.4,52.4 29.7,51.0 Z" />
+    <!-- Subtle fold accent -->
+    <path
+        android:fillColor="#660D9488"
+        android:pathData="M47.7,62.3 L75.2,36.8 L51.9,79.7 Z" />
 </vector>

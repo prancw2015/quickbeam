@@ -5,6 +5,7 @@
         <item name="android:statusBarColor">@color/bg_screen</item>
         <item name="android:navigationBarColor">@color/bg_surface</item>
         <item name="android:colorAccent">@color/accent_primary</item>
+        <item name="android:fontFamily">@font/plex_arabic_regular</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

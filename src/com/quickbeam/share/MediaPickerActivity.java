@@ -7,12 +7,11 @@ import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.database.Cursor;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.media.ThumbnailUtils;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,17 +19,16 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
-import android.text.Editable;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.LruCache;
 import android.util.Size;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
 import android.widget.BaseAdapter;
-import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -49,10 +47,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Built-in tabbed media & file picker for QuickBeam:
- *   Tabs: الكل | صور | فيديو | صوت | مستندات | APK
- *   Plus: Live search, Select All in tab, Full-Folder picking (ACTION_OPEN_DOCUMENT_TREE),
- *         and System File Manager fallback (ACTION_OPEN_DOCUMENT).
+ * Modern tabbed media & file picker for «أبو هيبة سندر»:
+ *   - 3-column rounded thumbnail GridView for Photos & Videos tabs
+ *   - Smooth ViewHolder ListView for All / Audio / Docs / APK
+ *   - IBM Plex Sans Arabic typography & cohesive Teal light/dark theme
+ *   - Embedded search bar with clear button, Select All, Full-Folder picker, System fallback
  */
 public class MediaPickerActivity extends Activity {
 
@@ -71,6 +70,10 @@ public class MediaPickerActivity extends Activity {
     private static final int REQ_SYS_PICKER = 503;
 
     private static final String[] TAB_LABELS = {"الكل", "صور", "فيديو", "صوت", "مستندات", "APK"};
+    private static final int[] TAB_ICONS = {
+            R.drawable.ic_folder, R.drawable.ic_photo, R.drawable.ic_video,
+            R.drawable.ic_audio, R.drawable.ic_doc, R.drawable.ic_apps
+    };
 
     private static final class MediaItem {
         final Uri uri;
@@ -90,13 +93,14 @@ public class MediaPickerActivity extends Activity {
         }
     }
 
+    private boolean isDarkTheme;
     private int cBgScreen, cBgSurface, cBgSurfaceAlt, cBorder, cTextPrimary, cTextSecondary, cTextMuted;
-    private int cPrimary, cPrimarySoft, cBlue, cBlueSoft, cWarning, cDanger;
+    private int cPrimary, cPrimaryDeep, cPrimarySoft, cBlue, cBlueSoft, cWarning, cDanger;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService loadExec = Executors.newSingleThreadExecutor();
-    private final ExecutorService thumbExec = Executors.newFixedThreadPool(3);
-    private final LruCache<String, Bitmap> thumbCache = new LruCache<>(60);
+    private final ExecutorService thumbExec = Executors.newFixedThreadPool(4);
+    private final LruCache<String, Bitmap> thumbCache = new LruCache<>(90);
 
     private int currentTab = TAB_ALL;
     private String searchQuery = "";
@@ -106,17 +110,21 @@ public class MediaPickerActivity extends Activity {
 
     private LinearLayout tabsRow;
     private ListView listView;
+    private GridView gridView;
     private ProgressBar loadingBar;
     private TextView emptyTv;
     private TextView confirmBtn;
+    private TextView selectedSummaryTv;
     private TextView selectAllBtn;
-    private MediaAdapter adapter;
+    private MediaListAdapter listAdapter;
+    private MediaGridAdapter gridAdapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         currentTab = getIntent().getIntExtra(EXTRA_INITIAL_TAB, TAB_ALL);
         loadThemeColors();
+        UiHelper.applySystemBars(this, cBgSurface, cBgSurface, isDarkTheme);
         buildUi();
         if (hasMediaPermission()) {
             loadAllMediaAsync();
@@ -134,38 +142,40 @@ public class MediaPickerActivity extends Activity {
 
     private void loadThemeColors() {
         int themeMode = getSharedPreferences("quickbeam_prefs", MODE_PRIVATE).getInt("theme_mode", 0);
-        boolean dark;
-        if (themeMode == 1) dark = false;
-        else if (themeMode == 2) dark = true;
-        else dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+        if (themeMode == 1) isDarkTheme = false;
+        else if (themeMode == 2) isDarkTheme = true;
+        else isDarkTheme = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
 
-        if (dark) {
-            cBgScreen = Color.parseColor("#08101C");
-            cBgSurface = Color.parseColor("#111C2D");
-            cBgSurfaceAlt = Color.parseColor("#1A283E");
-            cBorder = Color.parseColor("#25364F");
-            cTextPrimary = Color.parseColor("#F8FAFC");
+        if (isDarkTheme) {
+            cBgScreen = Color.parseColor("#070D14");
+            cBgSurface = Color.parseColor("#101924");
+            cBgSurfaceAlt = Color.parseColor("#182534");
+            cBorder = Color.parseColor("#1E2E40");
+            cTextPrimary = Color.parseColor("#F1F5F9");
             cTextSecondary = Color.parseColor("#CBD5E1");
             cTextMuted = Color.parseColor("#94A3B8");
-            cPrimary = Color.parseColor("#10B981");
-            cPrimarySoft = Color.parseColor("#063F2E");
-            cBlue = Color.parseColor("#3B82F6");
-            cBlueSoft = Color.parseColor("#172E54");
-            cWarning = Color.parseColor("#F59E0B");
+            cPrimary = Color.parseColor("#2DD4BF");
+            cPrimaryDeep = Color.parseColor("#0D9488");
+            cPrimarySoft = Color.parseColor("#0B3433");
+            cBlue = Color.parseColor("#38BDF8");
+            cBlueSoft = Color.parseColor("#0E2D45");
+            cWarning = Color.parseColor("#FBBF24");
             cDanger = Color.parseColor("#FB7185");
         } else {
-            cBgScreen = Color.parseColor("#F1F5F9");
+            cBgScreen = Color.parseColor("#F4F7F8");
             cBgSurface = Color.parseColor("#FFFFFF");
-            cBgSurfaceAlt = Color.parseColor("#E8EEF6");
-            cBorder = Color.parseColor("#D8E2EE");
+            cBgSurfaceAlt = Color.parseColor("#EBF1F2");
+            cBorder = Color.parseColor("#E2E8F0");
             cTextPrimary = Color.parseColor("#0F172A");
             cTextSecondary = Color.parseColor("#334155");
             cTextMuted = Color.parseColor("#64748B");
-            cPrimary = Color.parseColor("#059669");
-            cPrimarySoft = Color.parseColor("#D1FAE5");
-            cBlue = Color.parseColor("#2563EB");
-            cBlueSoft = Color.parseColor("#DBEAFE");
+            cPrimary = Color.parseColor("#0D9488");
+            cPrimaryDeep = Color.parseColor("#0F766E");
+            cPrimarySoft = Color.parseColor("#CCFBF1");
+            cBlue = Color.parseColor("#0284C7");
+            cBlueSoft = Color.parseColor("#E0F2FE");
             cWarning = Color.parseColor("#D97706");
             cDanger = Color.parseColor("#E11D48");
         }
@@ -197,20 +207,21 @@ public class MediaPickerActivity extends Activity {
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
         hdr.setBackgroundColor(cBgSurface);
-        hdr.setPadding(dp(12), dp(12), dp(12), dp(10));
+        hdr.setPadding(dp(14), dp(12), dp(14), dp(10));
 
-        TextView closeBtn = UiHelper.makePill(this, "إغلاق", cBgSurfaceAlt, cTextPrimary, 12);
-        closeBtn.setOnClickListener(v -> finish());
+        ImageView closeBtn = UiHelper.makeIconButton(this, R.drawable.ic_close, cTextPrimary, cBgSurfaceAlt, 38, v -> finish());
         hdr.addView(closeBtn);
 
-        TextView title = UiHelper.makeText(this, "  اختيار الملفات", cTextPrimary, 17, true);
-        hdr.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = UiHelper.makeText(this, "اختيار الملفات", cTextPrimary, 18, UiHelper.WEIGHT_BOLD);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tLp.setMarginStart(dp(10));
+        hdr.addView(title, tLp);
 
-        TextView folderBtn = UiHelper.makePill(this, "مجلد كامل", cPrimarySoft, cPrimary, 11);
+        LinearLayout folderBtn = makeMiniActionChip("مجلد", R.drawable.ic_folder, cPrimarySoft, cPrimary);
         folderBtn.setOnClickListener(v -> launchFolderPicker());
         hdr.addView(folderBtn);
 
-        TextView sysBtn = UiHelper.makePill(this, "متصفح", cBlueSoft, cBlue, 11);
+        LinearLayout sysBtn = makeMiniActionChip("متصفح", R.drawable.ic_doc, cBlueSoft, cBlue);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sLp.setMarginStart(dp(6));
@@ -225,36 +236,34 @@ public class MediaPickerActivity extends Activity {
         hsv.setBackgroundColor(cBgSurface);
         tabsRow = new LinearLayout(this);
         tabsRow.setOrientation(LinearLayout.HORIZONTAL);
-        tabsRow.setPadding(dp(12), dp(2), dp(12), dp(10));
+        tabsRow.setPadding(dp(14), dp(2), dp(14), dp(12));
         hsv.addView(tabsRow);
         root.addView(hsv);
         renderTabs();
 
-        // Search + Select All row
+        View hdrDiv = new View(this);
+        hdrDiv.setBackgroundColor(cBorder);
+        root.addView(hdrDiv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Embedded search + Select All row
         LinearLayout toolRow = new LinearLayout(this);
         toolRow.setOrientation(LinearLayout.HORIZONTAL);
         toolRow.setGravity(Gravity.CENTER_VERTICAL);
-        toolRow.setPadding(dp(12), dp(8), dp(12), dp(8));
+        toolRow.setPadding(dp(14), dp(10), dp(14), dp(8));
 
-        EditText searchEt = new EditText(this);
-        searchEt.setHint("بحث في أسماء الملفات...");
-        searchEt.setTextColor(cTextPrimary);
-        searchEt.setHintTextColor(cTextMuted);
-        searchEt.setTextSize(13);
-        searchEt.setSingleLine(true);
-        searchEt.setPadding(dp(12), dp(8), dp(12), dp(8));
-        searchEt.setBackground(UiHelper.roundRectBorder(cBgSurface, cBorder, dp(1), dp(12)));
-        searchEt.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) {
-                searchQuery = s != null ? s.toString().trim().toLowerCase(Locale.US) : "";
-                applyFilter();
-            }
-        });
-        toolRow.addView(searchEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout searchBar = UiHelper.makeSearchBar(
+                this, "بحث في أسماء الملفات...",
+                cBgSurface, cBorder, cTextPrimary, cTextMuted, cPrimary,
+                q -> {
+                    searchQuery = q.trim().toLowerCase(Locale.US);
+                    applyFilter();
+                });
+        toolRow.addView(searchBar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        selectAllBtn = UiHelper.makePill(this, "تحديد الكل", cBgSurfaceAlt, cTextPrimary, 11);
+        selectAllBtn = UiHelper.makeText(this, "تحديد الكل", cPrimary, 12, UiHelper.WEIGHT_SEMIBOLD);
+        selectAllBtn.setGravity(Gravity.CENTER);
+        selectAllBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        selectAllBtn.setBackground(UiHelper.rippleRoundRect(cPrimarySoft, UiHelper.withAlpha(cPrimary, 45), dp(12)));
         LinearLayout.LayoutParams saLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         saLp.setMarginStart(dp(8));
@@ -265,60 +274,128 @@ public class MediaPickerActivity extends Activity {
 
         loadingBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         loadingBar.setIndeterminate(true);
+        loadingBar.setIndeterminateTintList(ColorStateList.valueOf(cPrimary));
         loadingBar.setVisibility(View.VISIBLE);
-        root.addView(loadingBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+        root.addView(loadingBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
 
-        emptyTv = UiHelper.makeText(this, "", cTextMuted, 13, false);
+        // Main content container (swaps smoothly between GridView and ListView)
+        FrameLayout contentBox = new FrameLayout(this);
+
+        emptyTv = UiHelper.makeText(this, "", cTextMuted, 13.5f, UiHelper.WEIGHT_REGULAR);
         emptyTv.setGravity(Gravity.CENTER);
-        emptyTv.setPadding(dp(24), dp(40), dp(24), dp(40));
+        emptyTv.setLineSpacing(dp(4), 1f);
+        emptyTv.setPadding(dp(28), dp(48), dp(28), dp(48));
         emptyTv.setVisibility(View.GONE);
-        root.addView(emptyTv);
+        contentBox.addView(emptyTv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        adapter = new MediaAdapter();
+        listAdapter = new MediaListAdapter();
         listView = new ListView(this);
-        listView.setAdapter(adapter);
+        listView.setAdapter(listAdapter);
         listView.setDivider(null);
         listView.setDividerHeight(0);
-        listView.setPadding(dp(12), 0, dp(12), dp(8));
+        listView.setPadding(dp(14), dp(2), dp(14), dp(12));
         listView.setClipToPadding(false);
-        listView.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= visibleItems.size()) return;
-            MediaItem mi = visibleItems.get(position);
-            if (selectedUris.contains(mi.uri)) selectedUris.remove(mi.uri);
-            else selectedUris.add(mi.uri);
-            adapter.notifyDataSetChanged();
-            updateBottomBar();
-        });
-        root.addView(listView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        listView.setSelector(android.R.color.transparent);
+        listView.setOnItemClickListener((parent, view, position, id) -> togglePosition(position));
+        contentBox.addView(listView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        gridAdapter = new MediaGridAdapter();
+        gridView = new GridView(this);
+        gridView.setNumColumns(3);
+        gridView.setHorizontalSpacing(dp(6));
+        gridView.setVerticalSpacing(dp(6));
+        gridView.setPadding(dp(14), dp(4), dp(14), dp(14));
+        gridView.setClipToPadding(false);
+        gridView.setSelector(android.R.color.transparent);
+        gridView.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        gridView.setAdapter(gridAdapter);
+        gridView.setVisibility(View.GONE);
+        gridView.setOnItemClickListener((parent, view, position, id) -> togglePosition(position));
+        contentBox.addView(gridView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        root.addView(contentBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Sticky bottom confirm bar
+        View botDiv = new View(this);
+        botDiv.setBackgroundColor(cBorder);
+        root.addView(botDiv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setBackgroundColor(cBgSurface);
         bottom.setPadding(dp(14), dp(10), dp(14), dp(12));
+        UiHelper.applySoftElevation(bottom, this, 6f, isDarkTheme);
 
-        TextView clearBtn = UiHelper.makeText(this, "مسح", cDanger, 13, true);
-        clearBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout summaryCol = new LinearLayout(this);
+        summaryCol.setOrientation(LinearLayout.VERTICAL);
+        selectedSummaryTv = UiHelper.makeText(this, "لم يتم تحديد ملفات", cTextMuted, 12, UiHelper.WEIGHT_MEDIUM);
+        summaryCol.addView(selectedSummaryTv);
+
+        TextView clearBtn = UiHelper.makeText(this, "مسح التحديد", cDanger, 12, UiHelper.WEIGHT_SEMIBOLD);
+        clearBtn.setPadding(0, dp(3), dp(8), dp(2));
         clearBtn.setOnClickListener(v -> {
             selectedUris.clear();
-            adapter.notifyDataSetChanged();
+            refreshAdapters();
             updateBottomBar();
+            updateSelectAllLabel();
         });
-        bottom.addView(clearBtn);
+        summaryCol.addView(clearBtn);
+        bottom.addView(summaryCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        confirmBtn = UiHelper.makeText(this, "اختر ملفات للإرسال", Color.WHITE, 13, true);
+        confirmBtn = UiHelper.makeText(this, "اختر ملفات", Color.WHITE, 14, UiHelper.WEIGHT_BOLD);
         confirmBtn.setGravity(Gravity.CENTER);
-        confirmBtn.setPadding(dp(16), dp(11), dp(16), dp(11));
-        confirmBtn.setBackground(UiHelper.rippleRoundRect(cPrimary, UiHelper.withAlpha(Color.WHITE, 60), dp(12)));
+        confirmBtn.setPadding(dp(22), dp(12), dp(22), dp(12));
+        confirmBtn.setBackground(UiHelper.rippleGradientRoundRect(
+                isDarkTheme ? cPrimaryDeep : cPrimary,
+                isDarkTheme ? cPrimary : cPrimaryDeep,
+                UiHelper.withAlpha(Color.WHITE, 55), dp(14),
+                GradientDrawable.Orientation.TL_BR));
         confirmBtn.setOnClickListener(v -> returnSelectedAndFinish());
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cLp.setMarginStart(dp(8));
-        bottom.addView(confirmBtn, cLp);
+        bottom.addView(confirmBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(bottom);
         setContentView(root);
         updateBottomBar();
+    }
+
+    private LinearLayout makeMiniActionChip(String label, int iconRes, int bg, int fg) {
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(10), dp(7), dp(10), dp(7));
+        chip.setBackground(UiHelper.rippleRoundRect(bg, UiHelper.withAlpha(fg, 40), dp(12)));
+        ImageView iv = UiHelper.makeIcon(this, iconRes, fg, 15);
+        chip.addView(iv);
+        TextView tv = UiHelper.makeText(this, label, fg, 12, UiHelper.WEIGHT_SEMIBOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(dp(5));
+        chip.addView(tv, lp);
+        return chip;
+    }
+
+    private boolean isGridMode() {
+        return currentTab == TAB_IMAGES || currentTab == TAB_VIDEOS;
+    }
+
+    private void togglePosition(int position) {
+        if (position < 0 || position >= visibleItems.size()) return;
+        MediaItem mi = visibleItems.get(position);
+        if (selectedUris.contains(mi.uri)) selectedUris.remove(mi.uri);
+        else selectedUris.add(mi.uri);
+        refreshAdapters();
+        updateBottomBar();
+        updateSelectAllLabel();
+    }
+
+    private void refreshAdapters() {
+        if (isGridMode()) gridAdapter.notifyDataSetChanged();
+        else listAdapter.notifyDataSetChanged();
     }
 
     private void renderTabs() {
@@ -326,13 +403,24 @@ public class MediaPickerActivity extends Activity {
         for (int i = 0; i < TAB_LABELS.length; i++) {
             final int idx = i;
             boolean active = currentTab == idx;
-            TextView tv = UiHelper.makeText(this, TAB_LABELS[i], active ? Color.WHITE : cTextSecondary, 12, true);
-            tv.setPadding(dp(14), dp(7), dp(14), dp(7));
-            tv.setBackground(UiHelper.rippleRoundRectBorder(
-                    active ? cPrimary : cBgSurfaceAlt,
-                    active ? cPrimary : cBorder,
-                    dp(1), UiHelper.withAlpha(cPrimary, 50), dp(99)));
-            tv.setOnClickListener(v -> {
+            LinearLayout pill = new LinearLayout(this);
+            pill.setOrientation(LinearLayout.HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setPadding(dp(12), dp(7), dp(12), dp(7));
+            int fg = active ? Color.WHITE : cTextSecondary;
+            pill.setBackground(UiHelper.rippleRoundRectBorder(
+                    active ? (isDarkTheme ? cPrimaryDeep : cPrimary) : cBgSurfaceAlt,
+                    active ? (isDarkTheme ? cPrimary : cPrimary) : cBorder,
+                    dp(1), UiHelper.withAlpha(cPrimary, 45), dp(99)));
+            pill.addView(UiHelper.makeIcon(this, TAB_ICONS[i], fg, 15));
+            TextView tv = UiHelper.makeText(this, TAB_LABELS[i], fg, 12.5f,
+                    active ? UiHelper.WEIGHT_BOLD : UiHelper.WEIGHT_MEDIUM);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tLp.setMarginStart(dp(5));
+            pill.addView(tv, tLp);
+            pill.setOnClickListener(v -> {
+                if (currentTab == idx) return;
                 currentTab = idx;
                 renderTabs();
                 applyFilter();
@@ -340,7 +428,7 @@ public class MediaPickerActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (i < TAB_LABELS.length - 1) lp.setMarginEnd(dp(8));
-            tabsRow.addView(tv, lp);
+            tabsRow.addView(pill, lp);
         }
     }
 
@@ -374,7 +462,7 @@ public class MediaPickerActivity extends Activity {
             } else {
                 loadingBar.setVisibility(View.GONE);
                 emptyTv.setVisibility(View.VISIBLE);
-                emptyTv.setText("اسمح بصلاحية الوصول للملفات لعرض التبويبات،\nأو اضغط «مجلد كامل» / «متصفح» بالأعلى.");
+                emptyTv.setText("اسمح بصلاحية الوصول للملفات لعرض التبويبات،\nأو اضغط «مجلد» / «متصفح» بالأعلى.");
             }
         }
     }
@@ -384,8 +472,8 @@ public class MediaPickerActivity extends Activity {
         emptyTv.setVisibility(View.GONE);
         loadExec.execute(() -> {
             List<MediaItem> gathered = new ArrayList<>();
-            queryMediaStore(gathered, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, TAB_IMAGES, "image/*", 300);
-            queryMediaStore(gathered, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, TAB_VIDEOS, "video/*", 200);
+            queryMediaStore(gathered, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, TAB_IMAGES, "image/*", 360);
+            queryMediaStore(gathered, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, TAB_VIDEOS, "video/*", 210);
             queryMediaStore(gathered, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, TAB_AUDIO, "audio/*", 250);
             queryNonMediaFiles(gathered, 300);
 
@@ -484,10 +572,16 @@ public class MediaPickerActivity extends Activity {
             if (!searchQuery.isEmpty() && !m.name.toLowerCase(Locale.US).contains(searchQuery)) continue;
             visibleItems.add(m);
         }
-        adapter.notifyDataSetChanged();
+
+        boolean grid = isGridMode();
+        gridView.setVisibility(grid ? View.VISIBLE : View.GONE);
+        listView.setVisibility(grid ? View.GONE : View.VISIBLE);
+        gridAdapter.notifyDataSetChanged();
+        listAdapter.notifyDataSetChanged();
+
         if (visibleItems.isEmpty() && loadingBar.getVisibility() != View.VISIBLE) {
             emptyTv.setVisibility(View.VISIBLE);
-            emptyTv.setText("لا توجد ملفات في تبويب «" + TAB_LABELS[currentTab] + "».\nيمكنك الضغط على «مجلد كامل» أو «متصفح» بالأعلى.");
+            emptyTv.setText("لا توجد ملفات في تبويب «" + TAB_LABELS[currentTab] + "».\nيمكنك الضغط على «مجلد» أو «متصفح» بالأعلى.");
         } else {
             emptyTv.setVisibility(View.GONE);
         }
@@ -505,7 +599,7 @@ public class MediaPickerActivity extends Activity {
         } else {
             for (MediaItem m : visibleItems) selectedUris.add(m.uri);
         }
-        adapter.notifyDataSetChanged();
+        refreshAdapters();
         updateBottomBar();
         updateSelectAllLabel();
     }
@@ -521,9 +615,23 @@ public class MediaPickerActivity extends Activity {
 
     private void updateBottomBar() {
         int n = selectedUris.size();
-        confirmBtn.setText(n == 0 ? "اختر ملفات للإرسال" : ("إضافة للإرسال (" + n + ")"));
-        confirmBtn.setAlpha(n == 0 ? 0.6f : 1f);
-        confirmBtn.setEnabled(n > 0);
+        if (n == 0) {
+            selectedSummaryTv.setText("لم يتم تحديد ملفات");
+            selectedSummaryTv.setTextColor(cTextMuted);
+            confirmBtn.setText("اختر ملفات");
+            confirmBtn.setAlpha(0.55f);
+            confirmBtn.setEnabled(false);
+        } else {
+            long total = 0L;
+            for (MediaItem m : allItems) {
+                if (selectedUris.contains(m.uri)) total += m.size;
+            }
+            selectedSummaryTv.setText("محدد: " + n + " ملف" + (total > 0 ? (" • " + TransferFile.formatBytes(total)) : ""));
+            selectedSummaryTv.setTextColor(cTextPrimary);
+            confirmBtn.setText("إضافة (" + n + ")");
+            confirmBtn.setAlpha(1f);
+            confirmBtn.setEnabled(true);
+        }
     }
 
     private void launchFolderPicker() {
@@ -583,7 +691,7 @@ public class MediaPickerActivity extends Activity {
                         Toast.makeText(this, "المجلد فارغ أو تعذر قراءته", Toast.LENGTH_LONG).show();
                     } else {
                         selectedUris.addAll(found);
-                        Toast.makeText(this, "تم اختيار " + found.size() + " ملف من المجلد ✓", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "تم اختيار " + found.size() + " ملف من المجلد", Toast.LENGTH_SHORT).show();
                         returnSelectedAndFinish();
                     }
                 });
@@ -618,9 +726,8 @@ public class MediaPickerActivity extends Activity {
         ArrayList<Uri> out = new ArrayList<>(selectedUris);
         Intent res = new Intent();
         res.putParcelableArrayListExtra(EXTRA_SELECTED_URIS, out);
-        // Grant temporary read permission for picked document tree URIs
         if (!out.isEmpty()) {
-            ClipData cd = new ClipData("QuickBeam", new String[]{"*/*"}, new ClipData.Item(out.get(0)));
+            ClipData cd = new ClipData("AbuHaibaSender", new String[]{"*/*"}, new ClipData.Item(out.get(0)));
             for (int i = 1; i < out.size(); i++) cd.addItem(new ClipData.Item(out.get(i)));
             res.setClipData(cd);
             res.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -629,93 +736,254 @@ public class MediaPickerActivity extends Activity {
         finish();
     }
 
-    private class MediaAdapter extends BaseAdapter {
+    private static final class SquareFrameLayout extends FrameLayout {
+        SquareFrameLayout(Activity a) { super(a); }
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, widthMeasureSpec);
+        }
+    }
+
+    private static final class GridHolder {
+        SquareFrameLayout cell;
+        ImageView thumb;
+        View scrim;
+        ImageView videoBadge;
+        TextView sizeBadge;
+        ImageView check;
+    }
+
+    private class MediaGridAdapter extends BaseAdapter {
         @Override public int getCount() { return visibleItems.size(); }
         @Override public Object getItem(int pos) { return visibleItems.get(pos); }
         @Override public long getItemId(int pos) { return pos; }
 
         @Override
         public View getView(int pos, View convertView, ViewGroup parent) {
+            GridHolder h;
+            if (convertView == null) {
+                h = new GridHolder();
+                SquareFrameLayout cell = new SquareFrameLayout(MediaPickerActivity.this);
+                cell.setBackground(UiHelper.roundRect(cBgSurfaceAlt, dp(12)));
+                cell.setClipToOutline(true);
+                cell.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+
+                ImageView thumb = new ImageView(MediaPickerActivity.this);
+                thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                cell.addView(thumb, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                View scrim = new View(MediaPickerActivity.this);
+                cell.addView(scrim, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                // Video badge (bottom-start)
+                ImageView vidBadge = new ImageView(MediaPickerActivity.this);
+                vidBadge.setImageResource(R.drawable.ic_video);
+                vidBadge.setColorFilter(Color.WHITE);
+                int vp = dp(4);
+                vidBadge.setPadding(vp, vp, vp, vp);
+                vidBadge.setBackground(UiHelper.roundRect(UiHelper.withAlpha(Color.BLACK, 145), dp(8)));
+                FrameLayout.LayoutParams vLp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.START);
+                vLp.setMargins(dp(6), dp(6), dp(6), dp(6));
+                cell.addView(vidBadge, vLp);
+
+                // Size badge (bottom-end)
+                TextView sizeBadge = UiHelper.makeText(MediaPickerActivity.this, "", Color.WHITE, 9.5f, UiHelper.WEIGHT_MEDIUM);
+                sizeBadge.setPadding(dp(6), dp(2), dp(6), dp(2));
+                sizeBadge.setBackground(UiHelper.roundRect(UiHelper.withAlpha(Color.BLACK, 140), dp(7)));
+                FrameLayout.LayoutParams szLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+                szLp.setMargins(dp(6), dp(6), dp(6), dp(6));
+                cell.addView(sizeBadge, szLp);
+
+                // Selection checkmark (top-end)
+                ImageView check = new ImageView(MediaPickerActivity.this);
+                FrameLayout.LayoutParams ckLp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+                ckLp.setMargins(dp(6), dp(6), dp(6), dp(6));
+                cell.addView(check, ckLp);
+
+                h.cell = cell;
+                h.thumb = thumb;
+                h.scrim = scrim;
+                h.videoBadge = vidBadge;
+                h.sizeBadge = sizeBadge;
+                h.check = check;
+                cell.setTag(h);
+                convertView = cell;
+            } else {
+                h = (GridHolder) convertView.getTag();
+            }
+
+            final MediaItem mi = visibleItems.get(pos);
+            final boolean isSel = selectedUris.contains(mi.uri);
+            h.thumb.setTag(mi.uri.toString());
+
+            Bitmap cached = thumbCache.get(mi.uri.toString());
+            if (cached != null) {
+                h.thumb.clearColorFilter();
+                h.thumb.setPadding(0, 0, 0, 0);
+                h.thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                h.thumb.setImageBitmap(cached);
+            } else {
+                int p = dp(28);
+                h.thumb.setPadding(p, p, p, p);
+                h.thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                h.thumb.setImageResource(mi.category == TAB_IMAGES ? R.drawable.ic_photo : R.drawable.ic_video);
+                h.thumb.setColorFilter(cTextMuted);
+                loadThumbnailAsync(mi, h.thumb, true);
+            }
+
+            h.videoBadge.setVisibility(mi.category == TAB_VIDEOS ? View.VISIBLE : View.GONE);
+            h.sizeBadge.setText(TransferFile.formatBytes(mi.size));
+
+            if (isSel) {
+                h.scrim.setBackground(UiHelper.roundRectBorder(
+                        UiHelper.withAlpha(cPrimary, 55), cPrimary, dp(3), dp(12)));
+                h.check.setPadding(dp(4), dp(4), dp(4), dp(4));
+                h.check.setBackground(UiHelper.roundRect(cPrimary, dp(99)));
+                h.check.setImageResource(R.drawable.ic_check);
+                h.check.setColorFilter(isDarkTheme ? Color.parseColor("#042F2E") : Color.WHITE);
+            } else {
+                h.scrim.setBackground(null);
+                h.check.setPadding(0, 0, 0, 0);
+                h.check.setImageDrawable(null);
+                h.check.setBackground(UiHelper.roundRectBorder(
+                        UiHelper.withAlpha(Color.BLACK, 70), Color.WHITE, dp(1.5f), dp(99)));
+            }
+
+            return convertView;
+        }
+    }
+
+    private static final class ListHolder {
+        LinearLayout row;
+        ImageView thumb;
+        TextView nameTv;
+        TextView metaTv;
+        ImageView check;
+    }
+
+    private class MediaListAdapter extends BaseAdapter {
+        @Override public int getCount() { return visibleItems.size(); }
+        @Override public Object getItem(int pos) { return visibleItems.get(pos); }
+        @Override public long getItemId(int pos) { return pos; }
+
+        @Override
+        public View getView(int pos, View convertView, ViewGroup parent) {
+            ListHolder h;
+            if (convertView == null) {
+                h = new ListHolder();
+                LinearLayout outer = new LinearLayout(MediaPickerActivity.this);
+                outer.setOrientation(LinearLayout.VERTICAL);
+                outer.setPadding(0, dp(3), 0, dp(3));
+
+                LinearLayout row = new LinearLayout(MediaPickerActivity.this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(9), dp(12), dp(9));
+
+                ImageView thumb = new ImageView(MediaPickerActivity.this);
+                thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                thumb.setClipToOutline(true);
+                thumb.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+                thumb.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+                row.addView(thumb);
+
+                LinearLayout info = new LinearLayout(MediaPickerActivity.this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                info.setPadding(dp(11), 0, dp(8), 0);
+                TextView nameTv = UiHelper.makeText(MediaPickerActivity.this, "", cTextPrimary, 13.5f, UiHelper.WEIGHT_SEMIBOLD);
+                nameTv.setSingleLine(true);
+                nameTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                info.addView(nameTv);
+                TextView metaTv = UiHelper.makeText(MediaPickerActivity.this, "", cTextMuted, 11.5f, UiHelper.WEIGHT_REGULAR);
+                LinearLayout.LayoutParams mtLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                mtLp.topMargin = dp(2);
+                info.addView(metaTv, mtLp);
+                row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                ImageView check = new ImageView(MediaPickerActivity.this);
+                row.addView(check, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+                outer.addView(row);
+                h.row = row;
+                h.thumb = thumb;
+                h.nameTv = nameTv;
+                h.metaTv = metaTv;
+                h.check = check;
+                outer.setTag(h);
+                convertView = outer;
+            } else {
+                h = (ListHolder) convertView.getTag();
+            }
+
             final MediaItem mi = visibleItems.get(pos);
             final boolean isSel = selectedUris.contains(mi.uri);
 
-            LinearLayout outer = new LinearLayout(MediaPickerActivity.this);
-            outer.setOrientation(LinearLayout.VERTICAL);
-            outer.setPadding(0, dp(3), 0, dp(3));
-
-            LinearLayout row = new LinearLayout(MediaPickerActivity.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(8), dp(12), dp(8));
-            row.setBackground(UiHelper.roundRectBorder(
+            h.row.setBackground(UiHelper.roundRectBorder(
                     isSel ? cPrimarySoft : cBgSurface,
                     isSel ? cPrimary : cBorder,
-                    dp(isSel ? 2 : 1), dp(14)));
+                    dp(isSel ? 1.5f : 1f), dp(14)));
 
-            ImageView thumb = new ImageView(MediaPickerActivity.this);
-            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumb.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
-            thumb.setTag(mi.uri.toString());
-
+            h.thumb.setTag(mi.uri.toString());
             if (mi.category == TAB_IMAGES || mi.category == TAB_VIDEOS) {
-                thumb.setBackground(UiHelper.roundRect(cBgSurfaceAlt, dp(10)));
+                h.thumb.setBackground(UiHelper.roundRect(cBgSurfaceAlt, dp(10)));
                 Bitmap cached = thumbCache.get(mi.uri.toString());
                 if (cached != null) {
-                    thumb.setImageBitmap(cached);
+                    h.thumb.clearColorFilter();
+                    h.thumb.setPadding(0, 0, 0, 0);
+                    h.thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    h.thumb.setImageBitmap(cached);
                 } else {
-                    thumb.setImageResource(mi.category == TAB_IMAGES ? R.drawable.ic_photo : R.drawable.ic_video);
-                    thumb.setColorFilter(cTextMuted);
-                    loadThumbnailAsync(mi, thumb);
+                    int p = dp(11);
+                    h.thumb.setPadding(p, p, p, p);
+                    h.thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                    h.thumb.setImageResource(mi.category == TAB_IMAGES ? R.drawable.ic_photo : R.drawable.ic_video);
+                    h.thumb.setColorFilter(cTextMuted);
+                    loadThumbnailAsync(mi, h.thumb, false);
                 }
             } else {
                 int iconRes = R.drawable.ic_doc;
                 int tint = cBlue;
                 if (mi.category == TAB_AUDIO) { iconRes = R.drawable.ic_audio; tint = cWarning; }
                 else if (mi.category == TAB_APK) { iconRes = R.drawable.ic_apps; tint = cPrimary; }
-                thumb.setPadding(dp(11), dp(11), dp(11), dp(11));
-                thumb.setBackground(UiHelper.roundRect(UiHelper.withAlpha(tint, 35), dp(10)));
-                thumb.setImageResource(iconRes);
-                thumb.setColorFilter(tint);
+                h.thumb.setPadding(dp(11), dp(11), dp(11), dp(11));
+                h.thumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                h.thumb.setBackground(UiHelper.roundRect(UiHelper.withAlpha(tint, 32), dp(10)));
+                h.thumb.setImageResource(iconRes);
+                h.thumb.setColorFilter(tint);
             }
-            row.addView(thumb);
 
-            LinearLayout info = new LinearLayout(MediaPickerActivity.this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            info.setPadding(dp(10), 0, dp(8), 0);
-            TextView nameTv = UiHelper.makeText(MediaPickerActivity.this, mi.name, cTextPrimary, 13, true);
-            nameTv.setSingleLine(true);
-            nameTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-            info.addView(nameTv);
+            h.nameTv.setText(mi.name);
             String catLabel = (mi.category >= 0 && mi.category < TAB_LABELS.length) ? TAB_LABELS[mi.category] : "ملف";
-            info.addView(UiHelper.makeText(MediaPickerActivity.this,
-                    TransferFile.formatBytes(mi.size) + " • " + catLabel, cTextMuted, 11, false));
-            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            h.metaTv.setText(TransferFile.formatBytes(mi.size) + "  •  " + catLabel);
 
-            ImageView check = new ImageView(MediaPickerActivity.this);
-            LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(dp(24), dp(24));
             if (isSel) {
-                check.setPadding(dp(4), dp(4), dp(4), dp(4));
-                check.setBackground(UiHelper.roundRect(cPrimary, dp(99)));
-                check.setImageResource(R.drawable.ic_check);
-                check.setColorFilter(Color.WHITE);
+                h.check.setPadding(dp(4), dp(4), dp(4), dp(4));
+                h.check.setBackground(UiHelper.roundRect(cPrimary, dp(99)));
+                h.check.setImageResource(R.drawable.ic_check);
+                h.check.setColorFilter(isDarkTheme ? Color.parseColor("#042F2E") : Color.WHITE);
             } else {
-                GradientDrawable ring = UiHelper.roundRectBorder(Color.TRANSPARENT, cBorder, dp(2), dp(99));
-                check.setBackground(ring);
+                h.check.setPadding(0, 0, 0, 0);
+                h.check.setImageDrawable(null);
+                GradientDrawable ring = UiHelper.roundRectBorder(Color.TRANSPARENT, cBorder, dp(1.8f), dp(99));
+                h.check.setBackground(ring);
             }
-            row.addView(check, ckLp);
 
-            outer.addView(row);
-            return outer;
+            return convertView;
         }
     }
 
-    private void loadThumbnailAsync(final MediaItem mi, final ImageView iv) {
+    private void loadThumbnailAsync(final MediaItem mi, final ImageView iv, final boolean large) {
         final String key = mi.uri.toString();
+        final int dim = large ? 256 : 128;
         thumbExec.execute(() -> {
             Bitmap bm = null;
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    bm = getContentResolver().loadThumbnail(mi.uri, new Size(128, 128), null);
+                    bm = getContentResolver().loadThumbnail(mi.uri, new Size(dim, dim), null);
                 }
             } catch (Exception ignored) {}
             if (bm == null) return;
@@ -725,6 +993,7 @@ public class MediaPickerActivity extends Activity {
                 if (key.equals(iv.getTag())) {
                     iv.clearColorFilter();
                     iv.setPadding(0, 0, 0, 0);
+                    iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     iv.setImageBitmap(finalBm);
                 }
             });

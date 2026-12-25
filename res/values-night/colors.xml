@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_screen">#08101C</color>
-    <color name="bg_surface">#111C2D</color>
-    <color name="bg_surface_alt">#1A283E</color>
-    <color name="border_subtle">#25364F</color>
-    <color name="text_primary">#F8FAFC</color>
+    <color name="bg_screen">#070D14</color>
+    <color name="bg_surface">#101924</color>
+    <color name="bg_surface_alt">#182534</color>
+    <color name="border_subtle">#1E2E40</color>
+    <color name="text_primary">#F1F5F9</color>
     <color name="text_secondary">#CBD5E1</color>
     <color name="text_muted">#94A3B8</color>
-    <color name="accent_primary">#10B981</color>
-    <color name="accent_primary_soft">#063F2E</color>
-    <color name="accent_blue">#3B82F6</color>
-    <color name="accent_blue_soft">#172E54</color>
-    <color name="accent_warning">#F59E0B</color>
-    <color name="accent_warning_soft">#3F1D06</color>
+    <color name="accent_primary">#2DD4BF</color>
+    <color name="accent_primary_deep">#0D9488</color>
+    <color name="accent_primary_bright">#14B8A6</color>
+    <color name="accent_primary_soft">#0B3433</color>
+    <color name="accent_blue">#38BDF8</color>
+    <color name="accent_blue_soft">#0E2D45</color>
+    <color name="accent_warning">#FBBF24</color>
+    <color name="accent_warning_soft">#3B2606</color>
     <color name="accent_danger">#FB7185</color>
-    <color name="accent_danger_soft">#44101D</color>
+    <color name="accent_danger_soft">#3D1020</color>
 </resources>
