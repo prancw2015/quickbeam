@@ -40,6 +40,7 @@ public class WebShareServer {
     private final FileProvider provider;
     private volatile int port = DEFAULT_PORT;
     private volatile boolean running;
+    private volatile String sharedText = "";
     private ServerSocket serverSocket;
     private ExecutorService pool;
     private Thread acceptThread;
@@ -120,6 +121,7 @@ public class WebShareServer {
 
             long contentLength = -1;
             String contentType = "application/octet-stream";
+            String rangeHeader = null;
             String headerLine;
             while ((headerLine = readLine(in)) != null && !headerLine.isEmpty()) {
                 String lower = headerLine.toLowerCase(Locale.US);
@@ -127,6 +129,8 @@ public class WebShareServer {
                     try { contentLength = Long.parseLong(headerLine.substring(15).trim()); } catch (NumberFormatException ignored) {}
                 } else if (lower.startsWith("content-type:")) {
                     contentType = headerLine.substring(13).trim();
+                } else if (lower.startsWith("range:")) {
+                    rangeHeader = headerLine.substring(6).trim();
                 }
             }
 
@@ -142,10 +146,14 @@ public class WebShareServer {
                 serveHomePage(out);
             } else if ("GET".equals(method) && "/app.apk".equals(path)) {
                 serveSelfApk(out);
+            } else if ("GET".equals(method) && "/text".equals(path)) {
+                sendText(out, 200, "OK", "text/plain; charset=utf-8", sharedText);
+            } else if ("POST".equals(method) && "/text".equals(path)) {
+                handleSharedTextUpload(in, out, contentLength);
             } else if ("GET".equals(method) && path.startsWith("/file/")) {
                 int idx = -1;
                 try { idx = Integer.parseInt(path.substring(6)); } catch (NumberFormatException ignored) {}
-                serveFileDownload(out, idx);
+                serveFileDownload(out, idx, rangeHeader);
             } else if ("POST".equals(method) && "/upload".equals(path)) {
                 String fileName = extractQueryParam(query, "name");
                 if (fileName == null || fileName.isEmpty()) fileName = "upload_" + System.currentTimeMillis();
@@ -189,6 +197,12 @@ public class WebShareServer {
         html.append("<div class=\"hero\"><h1>⚡ نقل سريع (QuickBeam)</h1>")
                 .append("<p>متصل مباشرة مع: <b>").append(devName).append("</b> • سرعة الشبكة المحلية بدون إنترنت</p></div>");
 
+        if (NetworkUtils.isVpnActive()) {
+            html.append("<div class=\"card\" style=\"border-color:#f59e0b;background:#3b2606\">")
+                    .append("<b>⚠️ تم اكتشاف VPN نشط</b><div class=\"sz\" style=\"color:#fde68a;margin-top:4px\">")
+                    .append("قد يمنع الـ VPN ظهور الأجهزة في البحث التلقائي. يمكنك استخدام هذا الرابط المباشر أو إيقاف الـ VPN مؤقتاً.</div></div>");
+        }
+
         TransferProtocol.FileMeta selfApk = provider.getSelfApkMeta();
         if (selfApk != null && selfApk.sizeBytes > 0) {
             html.append("<div class=\"card\" style=\"border-color:#059669;background:#0d2622\">")
@@ -207,7 +221,7 @@ public class WebShareServer {
                 TransferProtocol.FileMeta m = files.get(i);
                 html.append("<div class=\"item\"><div class=\"meta\"><div class=\"name\">")
                         .append(esc(m.name)).append("</div><div class=\"sz\">")
-                        .append(esc(TransferFile.formatBytes(m.sizeBytes))).append("</div></div>")
+                        .append(esc(TransferFile.formatBytes(m.sizeBytes))).append(" • يدعم الاستكمال</div></div>")
                         .append("<a class=\"btn\" href=\"/file/").append(i).append("\">تحميل</a></div>");
             }
         }
@@ -217,7 +231,16 @@ public class WebShareServer {
                 .append("<input id=\"f\" type=\"file\" multiple>")
                 .append("<button class=\"btn btn2\" onclick=\"sendFiles()\">إرسال الملفات الآن</button>")
                 .append("<div class=\"bar\" id=\"bar\"><div class=\"fill\" id=\"fill\"></div></div>")
-                .append("<div id=\"st\"></div></div></div>");
+                .append("<div id=\"st\"></div></div>");
+
+        html.append("<div class=\"card\"><h2>📋 مشاركة نص أو رابط سريع (Clipboard Sync)</h2>")
+                .append("<textarea id=\"txt\" rows=\"3\" placeholder=\"اكتب نصاً أو رابطاً لمشاركته فوراً بين الأجهزة...\" style=\"width:100%;box-sizing:border-box;background:#1a2942;color:#f8fafc;border:1px solid #243550;border-radius:10px;padding:10px;font-family:inherit;resize:vertical\">")
+                .append(esc(sharedText)).append("</textarea>")
+                .append("<div style=\"display:flex;gap:8px;margin-top:8px\">")
+                .append("<button class=\"btn\" style=\"flex:1\" onclick=\"saveText()\">حفظ / إرسال النص</button>")
+                .append("<button class=\"btn\" style=\"flex:1;background:#334155\" onclick=\"copyText()\">نسخ</button>")
+                .append("<button class=\"btn\" style=\"background:#334155\" onclick=\"refreshText()\">تحديث</button>")
+                .append("</div><div id=\"tst\" class=\"sz\" style=\"margin-top:6px;color:#6ee7b7\"></div></div></div>");
 
         html.append("<script>")
                 .append("async function sendFiles(){")
@@ -234,12 +257,35 @@ public class WebShareServer {
                 .append("xhr.onload=()=>{if(xhr.status===200)res();else rej(new Error(xhr.statusText));};")
                 .append("xhr.onerror=()=>rej(new Error('network'));xhr.send(file);});}")
                 .append("fill.style.width='100%';st.textContent='✅ تم إرسال كل الملفات وحفظها في Downloads/QuickBeam!';inp.value='';}")
+                .append("async function saveText(){const t=document.getElementById('txt').value;const st=document.getElementById('tst');")
+                .append("const r=await fetch('/text',{method:'POST',headers:{'Content-Type':'text/plain; charset=utf-8'},body:t});")
+                .append("st.textContent=r.ok?'✅ تم حفظ النص ومتاح على كل الأجهزة!':'تعذر الحفظ';}")
+                .append("async function refreshText(){const r=await fetch('/text');if(r.ok){document.getElementById('txt').value=await r.text();document.getElementById('tst').textContent='تم التحديث';}}")
+                .append("async function copyText(){const el=document.getElementById('txt');el.select();try{await navigator.clipboard.writeText(el.value);}catch(e){document.execCommand('copy');}document.getElementById('tst').textContent='تم النسخ';}")
                 .append("</script></body></html>");
 
         sendText(out, 200, "OK", "text/html; charset=utf-8", html.toString());
     }
 
-    private void serveFileDownload(OutputStream out, int index) throws IOException {
+    private void handleSharedTextUpload(InputStream in, OutputStream out, long contentLength) throws IOException {
+        if (contentLength < 0 || contentLength > 128 * 1024) {
+            sendText(out, 400, "Bad Request", "text/plain; charset=utf-8", "Invalid text length");
+            return;
+        }
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        long remaining = contentLength;
+        while (remaining > 0) {
+            int n = in.read(buf, 0, (int) Math.min(buf.length, remaining));
+            if (n == -1) break;
+            baos.write(buf, 0, n);
+            remaining -= n;
+        }
+        sharedText = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+        sendText(out, 200, "OK", "text/plain; charset=utf-8", "OK");
+    }
+
+    private void serveFileDownload(OutputStream out, int index, String rangeHeader) throws IOException {
         List<TransferProtocol.FileMeta> files = provider.getFiles();
         if (index < 0 || index >= files.size()) {
             sendText(out, 404, "Not Found", "text/plain; charset=utf-8", "File not found");
@@ -249,20 +295,83 @@ public class WebShareServer {
         String encodedName = URLEncoder.encode(m.name, "UTF-8").replace("+", "%20");
         String asciiFallback = m.name.replaceAll("[^\\x20-\\x7E]", "_").replace("\"", "");
 
-        String headers = "HTTP/1.1 200 OK\r\n"
-                + "Content-Type: " + m.mimeType + "\r\n"
-                + "Content-Length: " + m.sizeBytes + "\r\n"
-                + "Content-Disposition: attachment; filename=\"" + asciiFallback + "\"; filename*=UTF-8''" + encodedName + "\r\n"
-                + "Connection: close\r\n\r\n";
-        out.write(headers.getBytes(StandardCharsets.US_ASCII));
+        long total = m.sizeBytes;
+        long start = 0;
+        long end = total - 1;
+        boolean partial = false;
+
+        if (rangeHeader != null && rangeHeader.toLowerCase(Locale.US).startsWith("bytes=") && total > 0) {
+            String spec = rangeHeader.substring(6).trim();
+            int comma = spec.indexOf(',');
+            if (comma > 0) spec = spec.substring(0, comma).trim();
+            int dash = spec.indexOf('-');
+            if (dash >= 0) {
+                try {
+                    String sPart = spec.substring(0, dash).trim();
+                    String ePart = spec.substring(dash + 1).trim();
+                    if (!sPart.isEmpty()) {
+                        start = Long.parseLong(sPart);
+                        end = ePart.isEmpty() ? (total - 1) : Long.parseLong(ePart);
+                    } else if (!ePart.isEmpty()) {
+                        long suffix = Long.parseLong(ePart);
+                        start = Math.max(0, total - suffix);
+                        end = total - 1;
+                    }
+                    if (start >= 0 && start < total && end >= start) {
+                        end = Math.min(end, total - 1);
+                        partial = true;
+                    } else {
+                        String err = "HTTP/1.1 416 Range Not Satisfiable\r\n"
+                                + "Content-Range: bytes */" + total + "\r\n"
+                                + "Connection: close\r\n\r\n";
+                        out.write(err.getBytes(StandardCharsets.US_ASCII));
+                        out.flush();
+                        return;
+                    }
+                } catch (NumberFormatException ignored) {
+                    start = 0;
+                    end = total - 1;
+                    partial = false;
+                }
+            }
+        }
+
+        long lengthToSend = total > 0 ? (end - start + 1) : 0;
+        StringBuilder headers = new StringBuilder();
+        headers.append(partial ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n")
+                .append("Content-Type: ").append(m.mimeType).append("\r\n")
+                .append("Accept-Ranges: bytes\r\n")
+                .append("Content-Length: ").append(lengthToSend).append("\r\n");
+        if (partial) {
+            headers.append("Content-Range: bytes ").append(start).append("-").append(end).append("/").append(total).append("\r\n");
+        }
+        headers.append("Content-Disposition: attachment; filename=\"").append(asciiFallback)
+                .append("\"; filename*=UTF-8''").append(encodedName).append("\r\n")
+                .append("Connection: close\r\n\r\n");
+        out.write(headers.toString().getBytes(StandardCharsets.US_ASCII));
 
         long sent = 0;
+        long remaining = lengthToSend;
         byte[] buf = new byte[128 * 1024];
         try (InputStream is = provider.openFile(index)) {
-            int n;
-            while ((n = is.read(buf)) != -1) {
+            if (start > 0) {
+                long toSkip = start;
+                while (toSkip > 0) {
+                    long s = is.skip(toSkip);
+                    if (s <= 0) {
+                        if (is.read() == -1) break;
+                        s = 1;
+                    }
+                    toSkip -= s;
+                }
+            }
+            while (remaining > 0) {
+                int toRead = (int) Math.min(buf.length, remaining);
+                int n = is.read(buf, 0, toRead);
+                if (n == -1) break;
                 out.write(buf, 0, n);
                 sent += n;
+                remaining -= n;
             }
         }
         out.flush();
