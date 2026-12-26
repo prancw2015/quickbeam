@@ -22,11 +22,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 35 SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Setup Android SDK packages
+        run: |
+          SDK_BIN="$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)"
+          yes | "$SDK_BIN" --licenses >/dev/null 2>&1 || true
+          "$SDK_BIN" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Prepare signing credentials
         id: signing
