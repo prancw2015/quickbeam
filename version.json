@@ -1,17 +1,18 @@
 {
   "appName": "Abu Haiba Sender",
   "packageName": "com.quickbeam.share",
-  "versionName": "1.6.2",
-  "versionCode": 9,
-  "releaseTitle": "Abu Haiba Sender v1.6.2 — إصلاح الواجهة + متصفح المجلدات + المظهر حسب الوقت",
-  "releaseNotes": "- إصلاح محاذاة الشريط السفلي: توسيط تسميات جميع التبويبات بدقة تحت الأيقونات وتوسيط نصوص الرادار\n- تحسين الهيدر لإظهار اسم Abu Haiba Sender ورقم الإصدار وعنوان IP بوضوح بدون قص أو تكديس\n- إعادة رسم أيقونة QR بشكل باركود واضح ومميّز عن أيقونة التطبيقات\n- إضافة شبكة 2×2 مباشرة على الشاشة الرئيسية بدون قص أفقي: صور وفيديو / مجلد كامل (بكل ما بداخله ومجلداته الفرعية) / متصفح الملفات / مشاركة التطبيق\n- استبدال جميع نوافذ AlertDialog الرمادية القديمة بنوافذ دائرية حديثة (24dp) متناسقة مع الثيم الفيروزي وبطاقات خيارات بأيقونات ملوّنة\n- إضافة وضع المظهر «حسب الوقت»: فاتح 6 صباحًا – 6 مساءً وداكن 6 مساءً – 6 صباحًا تلقائيًا",
-  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.6.2",
+  "versionName": "1.7.0",
+  "versionCode": 10,
+  "releaseTitle": "Abu Haiba Sender v1.7.0",
+  "releaseNotes": "- feat: resumable downloads (HTTP Range 206), Web Share clipboard sync & VPN warning (v1.7.0) (#4)",
+  "htmlUrl": "https://github.com/prancw2015/quickbeam/releases/tag/v1.7.0",
   "assets": [
     {
-      "name": "QuickBeam-v1.6.2.apk",
-      "url": "https://github.com/prancw2015/quickbeam/raw/releases/QuickBeam-v1.6.2.apk",
+      "name": "QuickBeam-v1.7.0.apk",
+      "url": "https://github.com/prancw2015/quickbeam/releases/download/v1.7.0/QuickBeam-v1.7.0.apk",
+      "browser_download_url": "https://github.com/prancw2015/quickbeam/releases/download/v1.7.0/QuickBeam-v1.7.0.apk",
       "size": 1313284,
-      "sha256": "90822c5bed7e106b75e0e15430814adb96077c23f4887415b32200b954fbd97e"
+      "sha256": "7fb7e2a9e74a1cec8c230401d50e1d6f7bc2268952e740d2aea4e3eab88ab142"
     }
   ]
 }
