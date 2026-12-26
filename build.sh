@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SDK_DIR="/opt/android-sdk"
+SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
 BUILD_TOOLS="$SDK_DIR/build-tools/35.0.0"
 ANDROID_JAR="$SDK_DIR/platforms/android-35/android.jar"
 ZXING_JAR="$PROJECT_DIR/libs/zxing-core-3.4.1.jar"
