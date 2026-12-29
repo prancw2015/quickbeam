@@ -47,14 +47,47 @@ fi
 rm -rf "$OUT_DIR"
 mkdir -p "$GEN_DIR" "$OBJ_DIR" "$DEX_DIR" "$OUT_DIR/compiled_res"
 
+PKG_NAME="com.quickbeam.share"
+FIREBASE_OUT="$OUT_DIR/firebase"
+MANIFEST_TO_LINK="$PROJECT_DIR/AndroidManifest.xml"
+EXTRA_AAPT_LINK_ARGS=()
+FIREBASE_JARS=()
+FIREBASE_RES_ZIPS=()
+
+if [ -f "$PROJECT_DIR/google-services.json" ] && [ -f "$PROJECT_DIR/scripts/setup_firebase.py" ]; then
+  echo "0/6 Setting up Firebase Analytics & Crashlytics from google-services.json..."
+  python3 "$PROJECT_DIR/scripts/setup_firebase.py" "$PROJECT_DIR" "$PKG_NAME" "$FIREBASE_OUT"
+  if [ -f "$FIREBASE_OUT/AndroidManifest.xml" ]; then
+    MANIFEST_TO_LINK="$FIREBASE_OUT/AndroidManifest.xml"
+  fi
+  if [ -f "$FIREBASE_OUT/extra_packages.txt" ]; then
+    EXTRA_PKGS="$(cat "$FIREBASE_OUT/extra_packages.txt")"
+    if [ -n "$EXTRA_PKGS" ]; then
+      EXTRA_AAPT_LINK_ARGS+=(--extra-packages "$EXTRA_PKGS")
+    fi
+  fi
+  if [ -d "$FIREBASE_OUT/jars" ]; then
+    mapfile -t FIREBASE_JARS < <(find "$FIREBASE_OUT/jars" -name "*.jar" | sort)
+  fi
+fi
+
 echo "1/6 Compiling resources with aapt2 (QuickBeam v${VERSION_NAME} / code ${VERSION_CODE})..."
 "$BUILD_TOOLS/aapt2" compile --dir "$PROJECT_DIR/res" -o "$OUT_DIR/compiled_res/res.zip"
+if [ -f "$FIREBASE_OUT/res_dirs.txt" ]; then
+  idx=0
+  while IFS= read -r rdir; do
+    [ -d "$rdir" ] || continue
+    idx=$((idx + 1))
+    "$BUILD_TOOLS/aapt2" compile --dir "$rdir" -o "$OUT_DIR/compiled_res/fb_${idx}.zip"
+    FIREBASE_RES_ZIPS+=("$OUT_DIR/compiled_res/fb_${idx}.zip")
+  done < "$FIREBASE_OUT/res_dirs.txt"
+fi
 
 echo "2/6 Linking resources and generating R.java..."
 "$BUILD_TOOLS/aapt2" link \
   -o "$APK_UNSIGNED" \
   -I "$ANDROID_JAR" \
-  --manifest "$PROJECT_DIR/AndroidManifest.xml" \
+  --manifest "$MANIFEST_TO_LINK" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
   --version-code "$VERSION_CODE" \
@@ -62,14 +95,20 @@ echo "2/6 Linking resources and generating R.java..."
   -0 ttf -0 otf \
   --java "$GEN_DIR" \
   --auto-add-overlay \
-  "$OUT_DIR/compiled_res/res.zip"
+  "${EXTRA_AAPT_LINK_ARGS[@]}" \
+  "$OUT_DIR/compiled_res/res.zip" \
+  "${FIREBASE_RES_ZIPS[@]}"
 
 echo "3/6 Compiling Java sources with ZXing..."
+JAVAC_CP="$ANDROID_JAR:$ZXING_JAR"
+for fjar in "${FIREBASE_JARS[@]}"; do
+  JAVAC_CP="$JAVAC_CP:$fjar"
+done
 mapfile -t JAVA_FILES < <(find "$PROJECT_DIR/src" "$GEN_DIR" -name "*.java" | sort)
 javac \
   --release 11 \
   -encoding UTF-8 \
-  -cp "$ANDROID_JAR:$ZXING_JAR" \
+  -cp "$JAVAC_CP" \
   -d "$OBJ_DIR" \
   "${JAVA_FILES[@]}"
 
@@ -81,12 +120,13 @@ mapfile -t CLASS_FILES < <(find "$OBJ_DIR" -name "*.class" | sort)
   --lib "$ANDROID_JAR" \
   --output "$DEX_DIR" \
   "${CLASS_FILES[@]}" \
-  "$ZXING_JAR"
+  "$ZXING_JAR" \
+  "${FIREBASE_JARS[@]}"
 
 echo "5/6 Packaging classes.dex and aligning APK..."
 (
   cd "$DEX_DIR"
-  zip -q -u "$APK_UNSIGNED" classes.dex
+  zip -q -u "$APK_UNSIGNED" classes*.dex
 )
 "$BUILD_TOOLS/zipalign" -f -p 4 "$APK_UNSIGNED" "$APK_ALIGNED"
 
