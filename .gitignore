@@ -4,6 +4,7 @@ SIGNING_INFO.txt
 *.jks
 *.p12
 *.keystore
+google-services.json
 
 # Build outputs & archives
 build/
